@@ -1,0 +1,412 @@
+"""What does a classification loss ask a model for?
+
+At an input whose label is class k with probability p[k], the best answer a model can give under a loss is the
+score vector z that minimises the expected loss  sum_k p[k] * loss(z, k).  The functions here find that answer
+numerically, for any loss written in PyTorch, and compare the decision it makes with the decision you intend.
+"""
+from __future__ import annotations
+
+import copy
+import math
+from dataclasses import dataclass
+from typing import Callable, List, Optional, Sequence, Tuple
+
+import torch
+
+__all__ = ["ask", "check", "check_binary", "flip_ratio", "Report", "BinaryReport"]
+
+_HINT = ("the loss must return one value per example: call it with reduction='none' "
+         "(a mean over the batch hides the per-example loss, and PyTorch's weighted mean also rescales it)")
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Calling the loss
+# ----------------------------------------------------------------------------------------------------------------
+def _unreduced(loss):
+    """A loss object that carries a `reduction` setting is copied with reduction='none'."""
+    if isinstance(getattr(loss, "reduction", None), str) and loss.reduction != "none":
+        loss = copy.copy(loss)
+        loss.reduction = "none"
+    return loss
+
+
+def _values(loss, scores, labels):
+    out = loss(scores, labels)
+    if not torch.is_tensor(out):
+        raise TypeError("the loss must return a torch tensor")
+    if out.dim() == 0 or out.shape[0] != scores.shape[0]:
+        raise ValueError(_HINT)
+    if out.dim() > 1:  # one value per class or per pixel: add them up
+        out = out.reshape(out.shape[0], -1).sum(1)
+    return out
+
+
+def _pick_dtype(call):
+    """Double precision when the loss accepts it, single precision otherwise (for example float32 weights)."""
+    first = None
+    for dtype in (torch.float64, torch.float32):
+        try:
+            call(dtype)
+            return dtype
+        except ValueError:
+            raise
+        except Exception as err:  # a dtype mismatch surfaces as RuntimeError in PyTorch
+            first = first or err
+    raise first
+
+
+def _rows_of(loss, K):
+    """rows(Z)[n, k] is the loss of the scores Z[n] when the label is k."""
+    labels = torch.arange(K)
+
+    def rows(Z):
+        N = Z.shape[0]
+        return _values(loss, Z.repeat_interleave(K, 0), labels.repeat(N)).reshape(N, K)
+    return rows
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Minimising the expected loss, every row at once (rows are independent)
+# ----------------------------------------------------------------------------------------------------------------
+def _newton(rows, P, Z0, iters=250):
+    double = P.dtype == torch.float64
+    tol, lam_min = (1e-10, 1e-10) if double else (2e-5, 1e-5)
+    Z = Z0.clone()
+    N, K = Z.shape
+    lam = torch.full((N, 1, 1), 1e-2, dtype=P.dtype)
+    eye = torch.eye(K, dtype=P.dtype)
+    stall = 0
+    for _ in range(iters):
+        Zr = Z.clone().requires_grad_(True)
+        r = (P * rows(Zr)).sum(1)
+        (g,) = torch.autograd.grad(r.sum(), Zr, create_graph=True)
+        H = torch.stack([torch.autograd.grad(g[:, j].sum(), Zr, retain_graph=True)[0] for j in range(K)], 2)
+        g, r, H = g.detach(), r.detach(), H.detach()
+        if g.abs().amax() < tol:
+            break
+        H = torch.where(torch.isfinite(H), H, torch.zeros_like(H))
+        step, info = torch.linalg.solve_ex(H + lam * eye, -g.unsqueeze(2))
+        step = step.squeeze(2)
+        bad = (info != 0)[:, None] | ~torch.isfinite(step)
+        step = torch.where(bad, -g, step)
+        nrm = step.norm(dim=1, keepdim=True).clamp(min=1e-30)
+        step = step * (nrm.clamp(max=4.0) / nrm)
+        Zn = Z + step
+        with torch.no_grad():
+            rn = (P * rows(Zn)).sum(1)
+        ok = (rn < r) & torch.isfinite(rn)
+        Z = torch.where(ok[:, None], Zn, Z)
+        lam = torch.where(ok[:, None, None], lam / 4, lam * 6).clamp(lam_min, 1e8)
+        stall = 0 if bool(ok.any()) else stall + 1
+        if stall >= 8:
+            break
+    with torch.no_grad():
+        r = (P * rows(Z)).sum(1)
+    return Z, r
+
+
+def _lbfgs(rows, P):
+    """First-order fallback for losses without second derivatives."""
+    double = P.dtype == torch.float64
+    Z = torch.zeros_like(P).requires_grad_(True)
+    opt = torch.optim.LBFGS([Z], max_iter=5000, history_size=50, line_search_fn="strong_wolfe",
+                            tolerance_grad=1e-12 if double else 1e-6,
+                            tolerance_change=1e-16 if double else 1e-9)
+
+    def closure():
+        opt.zero_grad()
+        value = (P * rows(Z)).sum()
+        value.backward()
+        return value
+    opt.step(closure)
+    return Z.detach()
+
+
+def _minimise(rows, P, method="auto", seed=0):
+    """Scores that minimise the expected loss in every row, and a flag for rows where two starts disagree."""
+    if method not in ("auto", "newton", "lbfgs"):
+        raise ValueError("method must be 'auto', 'newton' or 'lbfgs'")
+    none = torch.zeros(P.shape[0], dtype=torch.bool)
+    if method == "lbfgs":
+        return _lbfgs(rows, P), none
+    try:
+        gen = torch.Generator().manual_seed(seed)
+        Za, ra = _newton(rows, P, torch.zeros_like(P))
+        start = torch.log(P.clamp(min=1e-6)) + 0.3 * torch.randn(P.shape, generator=gen, dtype=P.dtype)
+        Zb, rb = _newton(rows, P, start)
+    except RuntimeError:
+        if method == "newton":
+            raise
+        return _lbfgs(rows, P), none
+    rtol = 1e-7 if P.dtype == torch.float64 else 1e-4
+    Z = torch.where((rb < ra)[:, None], Zb, Za)
+    multi = (Za.argmax(1) != Zb.argmax(1)) & ((ra - rb).abs() > rtol * (1 + ra.abs()))
+    return Z, multi
+
+
+def _posteriors(N, K, seed, dtype):
+    """Label distributions drawn uniformly from the simplex, kept slightly away from its boundary."""
+    gen = torch.Generator().manual_seed(seed)
+    E = -torch.log(torch.rand(N, K, generator=gen, dtype=torch.float64).clamp(min=1e-300))
+    return (0.98 * E / E.sum(1, keepdim=True) + 0.02 / K).to(dtype)
+
+
+def _setup(loss, K):
+    loss = _unreduced(loss)
+    dtype = _pick_dtype(lambda dt: _values(loss, torch.zeros(K, K, dtype=dt), torch.arange(K)))
+    return _rows_of(loss, K), dtype
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Public: several classes
+# ----------------------------------------------------------------------------------------------------------------
+def ask(loss: Callable, probs, link: Optional[str] = "softmax", method: str = "auto") -> torch.Tensor:
+    """The answer the loss asks for at given label probabilities.
+
+    loss    loss(scores [M, K], class indices [M]) -> one value per example [M]
+    probs   [N, K] (or [K]): each row holds the probabilities of the K labels at one input
+    link    'softmax' (default) or 'sigmoid' to turn the best scores into probabilities, None for the scores
+
+    Returns a tensor shaped like `probs`.  A loss that asks for the probabilities themselves returns `probs`.
+    """
+    P = torch.as_tensor(probs)
+    single = P.dim() == 1
+    P = P.reshape(-1, P.shape[-1])
+    rows, dtype = _setup(loss, P.shape[1])
+    Z, _ = _minimise(rows, P.to(dtype), method)
+    if link == "softmax":
+        Z = torch.softmax(Z, 1)
+    elif link == "sigmoid":
+        Z = torch.sigmoid(Z)
+    elif link not in (None, "none"):
+        raise ValueError("link must be 'softmax', 'sigmoid' or None")
+    return Z[0] if single else Z
+
+
+@dataclass
+class Report:
+    """Result of `check`.  `keeps_decision` is the verdict; `print(report)` gives the details."""
+    num_classes: int
+    class_weights: Optional[List[float]]
+    changed: float                  # share of tested label distributions where the loss decides differently
+    tested: int                     # label distributions with a clear intended class
+    worst: Optional[dict]           # clearest case that the loss overturns: p, intended, chosen
+    certain_flips: List[Tuple[int, int]]   # (class, class chosen for an input that is certainly that class)
+    ties: int                       # tested distributions where the best scores tie at the top
+    two_minima: int                 # distributions where two starts found different decisions (not convex)
+    gap: float                      # largest distance between the answer asked for and the reference probabilities
+    precision: str                  # 'double' or 'single'
+
+    @property
+    def keeps_decision(self) -> bool:
+        return self.changed == 0 and not self.certain_flips
+
+    @property
+    def summary(self) -> str:
+        if self.keeps_decision:
+            return "keeps the decision"
+        parts = []
+        if self.changed:
+            parts.append(f"changes the decision at {100 * self.changed:.1f}% of label distributions")
+        if self.certain_flips:
+            flips = ", ".join(f"{a} -> {b}" for a, b in self.certain_flips[:4])
+            more = ", ..." if len(self.certain_flips) > 4 else ""
+            parts.append(f"decides certain inputs wrongly (class {flips}{more})")
+        return "; ".join(parts)
+
+    def __str__(self) -> str:
+        rule = "the most probable class" if self.class_weights is None else "the largest weight x probability"
+        out = [f"losslens: {self.num_classes} classes, intended decision = {rule}"]
+        if self.class_weights is not None:
+            out.append("  weights " + _fmt(self.class_weights))
+        out.append(f"  decision changed at {100 * self.changed:.1f}% of {self.tested} random label distributions "
+                   f"with a clear intended class")
+        if self.worst:
+            out.append(f"    clearest case overturned: p = {_fmt(self.worst['p'])}, intended class "
+                       f"{self.worst['intended']}, the loss asks for class {self.worst['chosen']}")
+        if self.certain_flips:
+            for a, b in self.certain_flips:
+                out.append(f"  an input that is certainly class {a} is decided as class {b}")
+        else:
+            out.append("  inputs that are certainly one class keep that class")
+        ref = "the probabilities" if self.class_weights is None else "the weighted probabilities"
+        proper = "yes" if self.gap < 1e-4 else f"no (largest gap {self.gap:.3f})"
+        out.append(f"  asks for {ref} themselves: {proper}")
+        if self.two_minima:
+            out.append(f"  {self.two_minima} distributions have two different best answers (the loss is not convex)")
+        if self.ties:
+            out.append(f"  {self.ties} distributions end in a tie at the top")
+        if self.precision == "single":
+            out.append("  checked in single precision (the loss did not accept float64 scores)")
+        out.append("  verdict: " + ("keeps the decision" if self.keeps_decision else "CHANGES THE DECISION"))
+        return "\n".join(out)
+
+
+def _fmt(values) -> str:
+    return "[" + ", ".join(f"{float(v):.3g}" for v in values) + "]"
+
+
+def check(loss: Callable, num_classes: int, class_weights: Optional[Sequence[float]] = None,
+          n_samples: int = 600, seed: int = 0, method: str = "auto") -> Report:
+    """Does the loss ask for the decision you intend?
+
+    loss            loss(scores [M, K], class indices [M]) -> one value per example [M].  A loss object with a
+                    `reduction` setting (torch.nn losses, for example) is checked with reduction='none'.
+    num_classes     K
+    class_weights   the weights your decision is meant to carry: the intended decision is the class with the
+                    largest weight x probability.  Leave out for the most probable class.
+
+    The loss is minimised at `n_samples` random label distributions and at the K certain inputs, and the decision
+    of its best answer (the largest score) is compared with the intended one.
+    """
+    K = int(num_classes)
+    rows, dtype = _setup(loss, K)
+    w = torch.ones(K, dtype=dtype) if class_weights is None else torch.as_tensor(class_weights).to(dtype)
+    if w.shape != (K,) or bool((w < 0).any()):
+        raise ValueError("class_weights must hold one non-negative weight per class")
+    P = _posteriors(n_samples, K, seed, dtype)
+    Z, multi = _minimise(rows, P, method, seed)
+    s = P * w
+    top = s.topk(2, 1).values
+    clear = top[:, 0] > 1.03 * top[:, 1]
+    zt = Z.topk(2, 1).values
+    tie = (zt[:, 0] - zt[:, 1]) < (1e-6 if dtype == torch.float64 else 1e-4)
+    changed = (Z.argmax(1) != s.argmax(1)) & clear & ~tie
+    worst = None
+    if bool(changed.any()):
+        margin = torch.where(changed, top[:, 0] / top[:, 1].clamp(min=1e-300), torch.zeros_like(top[:, 0]))
+        i = int(margin.argmax())
+        worst = {"p": [round(float(v), 3) for v in P[i]], "intended": int(s[i].argmax()),
+                 "chosen": int(Z[i].argmax())}
+    Zv, _ = _minimise(rows, torch.eye(K, dtype=dtype), method, seed)
+    flips = [(k, int(Zv[k].argmax())) for k in range(K) if w[k] > 0 and int(Zv[k].argmax()) != k]
+    ref = s / s.sum(1, keepdim=True)
+    return Report(num_classes=K, class_weights=None if class_weights is None else [float(v) for v in w],
+                  changed=float(changed.sum()) / max(int(clear.sum()), 1), tested=int(clear.sum()), worst=worst,
+                  certain_flips=flips, ties=int((tie & clear).sum()), two_minima=int(multi.sum()),
+                  gap=float((torch.softmax(Z, 1) - ref).abs().max()),
+                  precision="double" if dtype == torch.float64 else "single")
+
+
+def flip_ratio(make_loss: Callable, num_classes: int, max_ratio: float = 1e7, method: str = "auto"
+               ) -> Optional[float]:
+    """Smallest weight ratio at which an input that is certainly class 0 is decided as the heavy class.
+
+    make_loss   make_loss(weights) -> loss, called with weights (1, ..., 1, ratio) as a float64 tensor
+    Returns None when the decision survives every ratio up to `max_ratio`.
+    """
+    K = int(num_classes)
+
+    def flipped(ratio):
+        w = torch.ones(K, dtype=torch.float64)
+        w[K - 1] = ratio
+        rows, dtype = _setup(make_loss(w), K)
+        certain = torch.zeros(1, K, dtype=dtype)
+        certain[0, 0] = 1.0
+        Z, _ = _minimise(rows, certain, method)
+        return int(Z.argmax(1)) == K - 1
+    if not flipped(max_ratio):
+        return None
+    lo, hi = 1.0, float(max_ratio)
+    for _ in range(26):
+        mid = math.sqrt(lo * hi)
+        if flipped(mid):
+            hi = mid
+        else:
+            lo = mid
+    return hi
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Public: one logit (binary and multi-label losses)
+# ----------------------------------------------------------------------------------------------------------------
+@dataclass
+class BinaryReport:
+    """Result of `check_binary`."""
+    threshold: float            # label probability above which the best logit is positive (0: always, 1: never)
+    intended: float             # the threshold you meant
+    verdict: str                # 'keeps', 'shifted', 'always positive' or 'never positive'
+    asked_when_absent: float    # probability the loss asks for where the label is certainly absent
+    asked_when_present: float   # ... and where it is certainly present
+    monotone: bool              # the best logit never falls as the label probability rises
+
+    @property
+    def keeps_decision(self) -> bool:
+        return self.verdict == "keeps"
+
+    @property
+    def summary(self) -> str:
+        if self.verdict == "always positive":
+            return (f"positive for every input (asks for probability {self.asked_when_absent:.3f} "
+                    f"where the label is certainly absent)")
+        if self.verdict == "never positive":
+            return "never positive"
+        return f"positive above label probability {self.threshold:.4f} (intended {self.intended:.4f})"
+
+    def __str__(self) -> str:
+        out = [f"losslens: one logit, intended decision = positive above label probability {self.intended:.4f}"]
+        if self.verdict == "always positive":
+            out.append("  the best answer is positive for every input, also where the label is certainly absent")
+            out.append(f"    (the loss asks for probability {self.asked_when_absent:.3f} there)")
+        elif self.verdict == "never positive":
+            out.append("  the best answer is never positive, also where the label is certainly present")
+            out.append(f"    (the loss asks for probability {self.asked_when_present:.3f} there)")
+        else:
+            out.append(f"  the best answer turns positive at label probability {self.threshold:.4f}")
+        if not self.monotone:
+            out.append("  the best logit is not monotone in the label probability")
+        out.append("  verdict: " + ("keeps the decision" if self.keeps_decision else self.verdict.upper()))
+        return "\n".join(out)
+
+
+def check_binary(loss: Callable, pos_weight: Optional[float] = None, intended: Optional[float] = None
+                 ) -> BinaryReport:
+    """Where does a one-logit loss put its decision threshold?
+
+    loss        loss(logits [M], targets [M] of zeros and ones) -> one value per example [M]
+    pos_weight  the weight on positives your decision is meant to carry: the intended rule is "positive when the
+                label probability exceeds 1 / (1 + pos_weight)".  Leave out for one half.
+    intended    the intended threshold itself, if it is neither of the above
+
+    No derivatives are needed: the expected loss is minimised over a fine grid of logits.
+    """
+    loss = _unreduced(loss)
+    if intended is None:
+        intended = 0.5 if pos_weight is None else 1.0 / (1.0 + float(pos_weight))
+
+    def curves(dtype, n=60001):
+        z = torch.linspace(-30, 30, n, dtype=dtype)
+        with torch.no_grad():
+            l1 = _values(loss, z, torch.ones_like(z)).double()
+            l0 = _values(loss, z, torch.zeros_like(z)).double()
+        big = dict(nan=1e30, posinf=1e30, neginf=-1e30)
+        return z.double(), torch.nan_to_num(l1, **big), torch.nan_to_num(l0, **big)
+
+    dtype = _pick_dtype(lambda dt: curves(dt, 3))
+    z, l1, l0 = curves(dtype)
+    grid = torch.linspace(0, 1, 4001, dtype=torch.float64)
+    best = torch.cat([z[(c[:, None] * l1[None] + (1 - c[:, None]) * l0[None]).argmin(1)] for c in grid.split(100)])
+    positive = best > 0
+    slope = None
+    try:  # where the expected loss is flat at logit zero: exact when the loss is convex in the logit
+        d = []
+        for y in (1.0, 0.0):
+            z0 = torch.zeros(1, dtype=dtype, requires_grad=True)
+            d.append(float(torch.autograd.grad(_values(loss, z0, torch.full((1,), y, dtype=dtype)).sum(), z0)[0]))
+        if d[1] != d[0]:
+            slope = d[1] / (d[1] - d[0])
+    except RuntimeError:
+        pass
+    if bool(positive.all()):
+        threshold, verdict = 0.0, "always positive"
+    elif not bool(positive.any()):
+        threshold, verdict = 1.0, "never positive"
+    else:
+        threshold = float(grid[int(positive.double().argmax())])
+        if slope is not None and abs(slope - threshold) < 6e-4:
+            threshold = slope
+        verdict = "keeps" if abs(threshold - intended) < 2e-3 else "shifted"
+    return BinaryReport(threshold=threshold, intended=float(intended), verdict=verdict,
+                        asked_when_absent=float(torch.sigmoid(best[0])),
+                        asked_when_present=float(torch.sigmoid(best[-1])),
+                        monotone=bool((best[1:] >= best[:-1] - 1e-9).all()))

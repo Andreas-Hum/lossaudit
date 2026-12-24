@@ -1,0 +1,27 @@
+losslens: 3 classes, intended decision = the largest weight x probability
+  weights [1, 1, 30]
+  decision changed at 4.0% of 598 random label distributions with a clear intended class
+    clearest case overturned: p = [0.11, 0.881, 0.009], intended class 1, the loss asks for class 2
+  an input that is certainly class 0 is decided as class 2
+  an input that is certainly class 1 is decided as class 2
+  asks for the weighted probabilities themselves: no (largest gap 0.366)
+  checked in single precision (the loss did not accept float64 scores)
+  verdict: CHANGES THE DECISION
+
+losslens: 3 classes, intended decision = the largest weight x probability
+  weights [1, 1, 30]
+  decision changed at 0.0% of 598 random label distributions with a clear intended class
+  inputs that are certainly one class keep that class
+  asks for the weighted probabilities themselves: no (largest gap 0.043)
+  verdict: keeps the decision
+
+asked for at p = [0.95, 0.03, 0.02]
+  library: [0.357, 0.024, 0.619]
+  fixed:   [0.576, 0.049, 0.375]
+
+losslens: one logit, intended decision = positive above label probability 0.0476
+  the best answer is positive for every input, also where the label is certainly absent
+    (the loss asks for probability 0.513 there)
+  verdict: ALWAYS POSITIVE
+
+real	0m4.038s

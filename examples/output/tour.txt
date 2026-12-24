@@ -1,0 +1,15 @@
+losslens 0.1.0, torch 2.15.0+cpu
+
+Three classes. The last one is rare and carries weight 30: w = [1, 1, 30], smoothing 0.1.
+  cross_entropy                                                keeps the decision
+  cross_entropy(label_smoothing=0.1)                           keeps the decision
+  cross_entropy(weight=w)                                      keeps the decision
+  cross_entropy(weight=w, label_smoothing=0.1)                 changes the decision at 4.0% of label distributions; decides certain inputs wrongly (class 0 -> 2, 1 -> 2)
+  losslens.fixes.cross_entropy(weight=w, label_smoothing=0.1)  keeps the decision
+
+  cross_entropy(weight, label_smoothing=0.1) starts deciding certain inputs wrongly at weight ratio 28.0
+
+One logit (binary or multi-label). The label is rare and carries pos_weight = 20, smoothing 0.1.
+  binary_cross_entropy_with_logits(pos_weight=20)              positive above label probability 0.0476 (intended 0.0476)
+  ... with targets smoothed towards 1/2                        positive for every input (asks for probability 0.513 where the label is certainly absent)
+  losslens.fixes.binary_cross_entropy_with_logits(...)         positive above label probability 0.0476 (intended 0.0476)

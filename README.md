@@ -1,1 +1,202 @@
-# lossaudit
+# losslens
+
+**What does your loss function ask for?**
+
+At every input a classification loss has a best possible answer, and that answer makes a decision: this class or
+that one, label present or absent. Training pushes a network towards that answer whatever its architecture.
+`losslens` computes the answer for any loss written in PyTorch and tells you whether it makes the decision you meant.
+
+It grew out of an audit of 105 loss configurations in PyTorch, Keras, MONAI and timm (December 2026). Most of them
+keep the intended decision. One combination does not, and it is present in all four libraries: **class weights
+together with label smoothing**. This package contains the check, the finding and a fix. The full table of that audit
+is not in this repository; `examples/four_libraries.py` measures the affected calls again.
+
+Version 0.1.0. Not on the Python package index yet. MIT licence.
+
+## Thirty seconds
+
+```python
+import torch
+import losslens
+
+w = torch.tensor([1.0, 1.0, 30.0])     # the third class is rare, so it carries a large weight
+
+library = torch.nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)
+print(losslens.check(library, num_classes=3, class_weights=w))
+```
+
+```
+losslens: 3 classes, intended decision = the largest weight x probability
+  weights [1, 1, 30]
+  decision changed at 4.0% of 598 random label distributions with a clear intended class
+    clearest case overturned: p = [0.11, 0.881, 0.009], intended class 1, the loss asks for class 2
+  an input that is certainly class 0 is decided as class 2
+  an input that is certainly class 1 is decided as class 2
+  asks for the weighted probabilities themselves: no (largest gap 0.366)
+  checked in single precision (the loss did not accept float64 scores)
+  verdict: CHANGES THE DECISION
+```
+
+An input that is certainly class 0 is asked to be classified as class 2. With the fix in this package:
+
+```python
+fixed = losslens.fixes.CrossEntropyLoss(weight=w, label_smoothing=0.1)
+print(losslens.check(fixed, num_classes=3, class_weights=w))
+```
+
+```
+losslens: 3 classes, intended decision = the largest weight x probability
+  weights [1, 1, 30]
+  decision changed at 0.0% of 598 random label distributions with a clear intended class
+  inputs that are certainly one class keep that class
+  asks for the weighted probabilities themselves: no (largest gap 0.043)
+  verdict: keeps the decision
+```
+
+Both outputs are copied from `examples/quickstart.py` (saved in `examples/output/quickstart.txt`).
+
+## The finding
+
+With class weights `w` and smoothing `ε`, `cross_entropy(weight=w, label_smoothing=ε)` computes, for an example with
+label `y` and predicted probabilities `q`,
+
+```
+(1 − ε) · w[y] · (−log q[y])  +  (ε / K) · Σ_k w[k] · (−log q[k]).
+```
+
+The weight multiplies the smoothing mass as well, so a heavy class receives more of it than a light one. At an input
+whose labels have probabilities `p`, this loss is smallest at
+
+```
+q[k]  ∝  w[k] · ((1 − ε) · p[k] + ε / K),
+```
+
+and the largest `q` is no longer the largest `w[k] · p[k]`. Two consequences can be written down exactly.
+
+* **Several classes.** An input that is certainly class `y` is decided as a heavier class `h` once
+  `w[h] / w[y]` exceeds `(K(1 − ε) + ε) / ε`. At `ε = 0.1` that is 19 for two classes, 28 for three and 91 for ten.
+* **One logit.** With `pos_weight = r` and targets smoothed towards 1/2, the best answer is "present" once the label
+  probability exceeds `(1/(1 + r) − ε/2) / (1 − ε)` instead of `1/(1 + r)`. That threshold reaches zero at
+  `r = 2/ε − 1`, which is 19 at `ε = 0.1`: from there on the best answer is "present" for every input, also where
+  the label is certainly absent. Weighting by negatives over positives gives `r ≥ 19` to every label rarer than 5%.
+
+The same pattern in four libraries, measured by `examples/four_libraries.py` (output in
+`examples/output/four_libraries.txt`; torch 2.15.0, keras 3.16.0 on the torch backend, monai 1.6.2, timm 1.0.32;
+smoothing 0.1):
+
+| Library call | Decisions changed, weights from 1 to 10 (K = 3, K = 10) | Certain inputs flip at weight ratio (K = 3, K = 10) |
+|---|---|---|
+| PyTorch `cross_entropy(weight=w, label_smoothing=0.1)` | 2.4%, 1.6% | 28.0, 91.0 |
+| Keras `CategoricalFocalCrossentropy(alpha=w, label_smoothing=0.1)` | 2.4%, 1.6% | 28.0, 91.0 |
+| MONAI `DiceCELoss(weight=w, label_smoothing=0.1)`, cross-entropy part | 2.4%, 1.6% | 28.0, 91.0 |
+| `losslens.fixes.cross_entropy(weight=w, label_smoothing=0.1)` | 0.0%, 0.0% | never, never |
+| Keras focal loss without its own smoothing, on `fixes.smooth_targets` | 0.0%, 0.0% | never, never |
+
+| One logit: label probability above which the best answer is "present" | r = 5 | r = 18 | r = 20 | r = 100 |
+|---|---|---|---|---|
+| intended, `1 / (1 + pos_weight)` | 0.1667 | 0.0526 | 0.0476 | 0.0099 |
+| timm `create_classification_loss('bce', multi_label=True, smoothing=0.1, pos_weight=r)` | 0.1296 | 0.0029 | every input | every input |
+| `losslens.fixes.binary_cross_entropy_with_logits(pos_weight=r, label_smoothing=0.1)` | 0.1667 | 0.0526 | 0.0476 | 0.0099 |
+
+"Decisions changed" is the share of label distributions, drawn uniformly at random, at which the loss asks for a
+class other than the one with the largest weight × probability. The flip ratios and the thresholds do not depend on
+any sampling.
+
+The PyTorch case is the subject of pytorch/pytorch issue 104776 ("torch.nn.CrossEntropyLoss: class weighting changes
+label_smoothing"), and the Keras case of keras-team/keras issue 24632.
+
+## The fix
+
+Smooth towards 1/weight instead of uniformly:
+
+```
+(1 − ε) · w[y] · (−log q[y])  +  ε · h · Σ_k (−log q[k]),        h = 1 / Σ_j (1 / w[j]).
+```
+
+Every class now receives the same weighted smoothing mass `h`. The loss is smallest at
+`q[k] ∝ (1 − ε) · w[k] · p[k] + ε · h`, so the largest `q` is the largest `w[k] · p[k]` for every `ε`. No other
+smoothing distribution `c` has this property: if `w[i] · c[i]` were larger than `w[j] · c[j]`, a label distribution
+that the weights decide narrowly for `j` would be decided against `j`. For one logit the same idea reads: smooth
+towards `1 / (1 + pos_weight)` instead of 1/2.
+
+```python
+from losslens import fixes
+
+loss = fixes.cross_entropy(logits, target, weight=w, label_smoothing=0.1)
+loss = fixes.binary_cross_entropy_with_logits(logits, target, pos_weight=r, label_smoothing=0.1)
+
+criterion = fixes.CrossEntropyLoss(weight=w, label_smoothing=0.1)
+criterion = fixes.BCEWithLogitsLoss(pos_weight=r, label_smoothing=0.1)
+
+targets = fixes.smooth_targets(onehot, w, 0.1)   # for any weighted loss that accepts probability targets
+```
+
+The functions take the arguments of their PyTorch namesakes (class-index or probability targets, `ignore_index`,
+image-shaped inputs, the three reductions). Without weights, or without smoothing, they return what PyTorch returns.
+
+## Does it show in a trained model?
+
+`examples/trained_model.py` trains a small network on synthetic multi-label data: six labels with base rates from
+30% down to 1%, `pos_weight` = negatives / positives, decisions at the usual threshold 0.5. The three expectations
+in its docstring were written before its first run. All three held. Its output for the
+four rare labels (complete output in `examples/output/trained_model.txt`):
+
+| Share of test inputs predicted "present" | 4% label | 3% label | 2% label | 1% label |
+|---|---|---|---|---|
+| (a) `pos_weight`, no smoothing | 21.0% | 19.9% | 17.4% | 14.7% |
+| (b) `pos_weight`, targets smoothed towards 1/2 | 99.7% | 100.0% | 100.0% | 100.0% |
+| (c) `pos_weight`, smoothing towards 1/(1 + `pos_weight`) | 22.1% | 20.5% | 18.5% | 17.2% |
+
+Under (b) the precision of those four labels equals their base rate (0.040, 0.030, 0.020, 0.010): the predictions
+carry no information at the threshold. The ranking of inputs is unaffected: the area under the ROC curve differs by
+at most 0.012 between the three losses for every label. So a ranking metric will not show the problem, and a
+decision at the usual threshold will.
+
+`examples/trained_model_timm.py` repeats the run with timm's own loss and gives the same numbers.
+
+This is one demonstration on synthetic data with one seed. It is not a study on real data sets.
+
+## What is in the package
+
+| Call | What it does |
+|---|---|
+| `losslens.check(loss, num_classes, class_weights=None)` | minimises the loss at 600 random label distributions and at the certain inputs, and compares its decision with the intended one |
+| `losslens.check_binary(loss, pos_weight=None)` | finds the label probability at which a one-logit loss turns positive |
+| `losslens.ask(loss, probs)` | returns what the loss asks for at given label probabilities |
+| `losslens.flip_ratio(make_loss, num_classes)` | smallest weight ratio at which a certain input is decided as the heavy class |
+| `losslens.fixes` | the drop-in functions above |
+
+A loss for `check` takes scores `[M, K]` and class indices `[M]` and returns one value per example. Loss objects
+with a `reduction` setting are checked with `reduction='none'`; a function that returns a mean is refused with a
+hint, because PyTorch's weighted mean rescales the per-example loss. A loss for `check_binary` takes logits `[M]`
+and targets `[M]` of zeros and ones.
+
+```
+pip install -e .          # from a clone of this repository
+python -m losslens        # a short tour, computed on the spot
+pytest                    # 28 tests against closed forms, about a minute on one core
+```
+
+## Limits
+
+* What a loss "asks for" is the minimiser of its expected value at one input. A trained network approaches it only
+  as far as its capacity, its data and its training allow. The numbers under "The finding" are properties of the
+  losses. The only trained-model evidence here is the synthetic demonstration above.
+* At moderate weight ratios the effect is small (2.4% and 1.6% of random label distributions at weights from 1 to
+  10). It is severe at large ratios, which inverse-frequency weights reach on strongly imbalanced data, above all
+  with two classes or with one logit per label.
+* The share of changed decisions is over random label distributions, not over the inputs of a real task.
+* Ranking metrics are not affected, and thresholds tuned per label on validation data compensate for the one-logit
+  case.
+* The check is numerical. "Keeps the decision" is a statement about the sampled label distributions and the certain
+  inputs, not a proof.
+* The loss must be written in PyTorch (Keras 3 on its torch backend works) and be differentiable in the scores.
+  The cost grows with the number of classes; tens of classes are fine.
+
+## Background
+
+Studying a loss through its minimiser is classical: proper scoring rules, classification calibration (Bartlett,
+Jordan and McAuliffe, 2006; Tewari and Bartlett, 2007) and cost-sensitive decision thresholds (Elkan, 2001). Label
+smoothing is from Szegedy et al. (2016), and logit adjustment for long-tailed data from Menon et al. (2021). This
+package adds a check that runs on your own loss, the observation that one pattern recurs in four libraries, and
+the fix as drop-in functions.

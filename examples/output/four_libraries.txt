@@ -1,0 +1,18 @@
+torch 2.15.0+cpu, keras 3.16.0, monai 1.6.2, timm 1.0.32; smoothing 0.1
+
+Several classes                                                                 decisions changed     certain inputs flip
+                                                                                (weights 1 to 10)     at weight ratio
+                                                                                  K=3     K=10        K=3      K=10
+PyTorch  cross_entropy(weight=w, label_smoothing=0.1)                             2.4%     1.6%      28.0      91.0
+Keras    CategoricalFocalCrossentropy(alpha=w, label_smoothing=0.1)               2.4%     1.6%      28.0      91.0
+  fix    the same loss without smoothing, on fixes.smooth_targets                 0.0%     0.0%     never     never
+MONAI    DiceCELoss(weight=w, label_smoothing=0.1), cross-entropy part            2.4%     1.6%      28.0      91.0
+  fix    losslens.fixes.cross_entropy(weight=w, label_smoothing=0.1)              0.0%     0.0%     never     never
+
+One logit: label probability above which the best answer is positive
+                                                                                  r = 5    r = 18    r = 20   r = 100
+         intended: 1 / (1 + pos_weight)                                          0.1667    0.0526    0.0476    0.0099
+timm     create_classification_loss('bce', multi_label=True,                     0.1296    0.0029    always    always
+           smoothing=0.1, pos_weight=r)
+  fix    losslens.fixes.binary_cross_entropy_with_logits(                        0.1667    0.0526    0.0476    0.0099
+           pos_weight=r, label_smoothing=0.1)
