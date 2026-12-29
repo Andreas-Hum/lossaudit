@@ -9,7 +9,8 @@ that one, label present or absent. Training pushes a network towards that answer
 It grew out of an audit of 105 loss configurations in PyTorch, Keras, MONAI and timm (December 2026). Most of them
 keep the intended decision. One combination does not, and it is present in all four libraries: **class weights
 together with label smoothing**. This package contains the check, the finding and a fix. The full table of that audit
-is not in this repository; `examples/four_libraries.py` measures the affected calls again.
+is not in this repository; `examples/four_libraries.py` measures the affected calls again. A study on two real
+multi-label data sets (`studies/multilabel_real_data/`) shows the effect and the fix in trained networks.
 
 Version 0.1.0. Not on the Python package index yet. MIT licence.
 
@@ -136,10 +137,38 @@ image-shaped inputs, the three reductions). Without weights, or without smoothin
 
 ## Does it show in a trained model?
 
-`examples/trained_model.py` trains a small network on synthetic multi-label data: six labels with base rates from
-30% down to 1%, `pos_weight` = negatives / positives, decisions at the usual threshold 0.5. The three expectations
-in its docstring were written before its first run. All three held. Its output for the
-four rare labels (complete output in `examples/output/trained_model.txt`):
+In the cases tried, yes: a study on two real multi-label data sets, and a synthetic demonstration.
+
+**Two real data sets** (`studies/multilabel_real_data/`). GoEmotions (Reddit comments, 28 emotion labels) and
+ChestMNIST (chest X-rays at 28 × 28 pixels, 14 findings); two small networks trained from random initialisation;
+`pos_weight` = negatives / positives; decisions at the usual threshold 0.5. The table is for the labels with
+`pos_weight` of at least 30, which are 16 of the 28 and 7 of the 14: the mean over those labels and over five
+and three seeds, on the test splits.
+
+| Loss | GoEmotions: predicted "present" | balanced accuracy | ChestMNIST: predicted "present" | balanced accuracy |
+|---|---|---|---|---|
+| `pos_weight`, no smoothing | 14.9% | 0.754 | 23.6% | 0.710 |
+| `pos_weight`, smoothing 0.1 towards 1/2 (timm's call) | 99.9% | 0.501 | 100.0% | 0.500 |
+| `pos_weight`, smoothing 0.1 towards 1/(1 + `pos_weight`) (the fix) | 16.8% | 0.759 | 23.8% | 0.711 |
+| no `pos_weight`, smoothing 0.1 towards 1/2 | 0.0% | 0.506 | 0.0% | 0.504 |
+
+Five predictions with numeric bounds were written down after a pilot on the validation splits and before the
+test splits were evaluated. All five held in every seed on both data sets (96 of 96 parts). One of them is the
+dependence on `ε`: at smoothing 0.02 the critical `pos_weight` is 99 instead of 19, and the labels with
+`pos_weight` between 30 and 62.7 were released (their share of "present" fell by 0.58 to 0.67), while the labels
+above 156.3 stayed at "present" on at least 99.9% of the inputs.
+
+Three things that were not predicted are visible in its tables. Labels below the critical ratio are damaged too:
+for `pos_weight` between 12 and 30, balanced accuracy fell from 0.80 to 0.58 and from 0.68 to 0.54. The ranking
+of inputs suffers a little: the area under the ROC curve on the affected labels was 0.017 to 0.028 lower under
+the libraries' combination. And the fix is not free in every metric: on GoEmotions its mean F1 is 0.012 below
+`pos_weight` alone, with balanced accuracy not lower. The study's page gives the protocol, every number and the
+limits.
+
+**A synthetic demonstration.** `examples/trained_model.py` trains a small network on synthetic multi-label data:
+six labels with base rates from 30% down to 1%, `pos_weight` = negatives / positives, decisions at the threshold
+0.5. The three expectations in its docstring were written before its first run. All three held. Its output for
+the four rare labels (complete output in `examples/output/trained_model.txt`):
 
 | Share of test inputs predicted "present" | 4% label | 3% label | 2% label | 1% label |
 |---|---|---|---|---|
@@ -148,13 +177,10 @@ four rare labels (complete output in `examples/output/trained_model.txt`):
 | (c) `pos_weight`, smoothing towards 1/(1 + `pos_weight`) | 22.1% | 20.5% | 18.5% | 17.2% |
 
 Under (b) the precision of those four labels equals their base rate (0.040, 0.030, 0.020, 0.010): the predictions
-carry no information at the threshold. The ranking of inputs is unaffected: the area under the ROC curve differs by
-at most 0.012 between the three losses for every label. So a ranking metric will not show the problem, and a
-decision at the usual threshold will.
-
-`examples/trained_model_timm.py` repeats the run with timm's own loss and gives the same numbers.
-
-This is one demonstration on synthetic data with one seed. It is not a study on real data sets.
+carry no information at the threshold. The ranking of inputs changes little: the area under the ROC curve differs
+by at most 0.012 between the three losses for every label. So a ranking metric will hardly show the problem, and
+a decision at the usual threshold will. `examples/trained_model_timm.py` repeats the run with timm's own loss and
+gives the same numbers. This demonstration uses one seed.
 
 ## What is in the package
 
@@ -177,17 +203,20 @@ python -m losslens        # a short tour, computed on the spot
 pytest                    # 28 tests against closed forms, about a minute on one core
 ```
 
+`studies/` is not part of the installed package.
+
 ## Limits
 
 * What a loss "asks for" is the minimiser of its expected value at one input. A trained network approaches it only
   as far as its capacity, its data and its training allow. The numbers under "The finding" are properties of the
-  losses. The only trained-model evidence here is the synthetic demonstration above.
+  losses. The trained-model evidence here is one study with two small networks on two data sets and one synthetic
+  demonstration. Nothing is shown about large or pretrained models.
 * At moderate weight ratios the effect is small (2.4% and 1.6% of random label distributions at weights from 1 to
   10). It is severe at large ratios, which inverse-frequency weights reach on strongly imbalanced data, above all
   with two classes or with one logit per label.
 * The share of changed decisions is over random label distributions, not over the inputs of a real task.
-* Ranking metrics are not affected, and thresholds tuned per label on validation data compensate for the one-logit
-  case.
+* At the minimiser the ranking of inputs is not affected, and in the study it changed little. So a threshold
+  tuned per label on validation data should compensate for most of the one-logit case. That was not tested.
 * The check is numerical. "Keeps the decision" is a statement about the sampled label distributions and the certain
   inputs, not a proof.
 * The loss must be written in PyTorch (Keras 3 on its torch backend works) and be differentiable in the scores.

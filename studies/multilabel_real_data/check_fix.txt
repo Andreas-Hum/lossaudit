@@ -1,0 +1,5 @@
+arm C equals losslens.fixes (function and module): 8.697924 and 8.697924
+arm A equals losslens.fixes without smoothing: 9.391264 and 9.391264
+arm B (timm, smoothing 0.1) equals pos_weight on targets smoothed towards 1/2: 13.330169 and 13.330169
+arm B2 (timm, smoothing 0.02) equals pos_weight on targets smoothed towards 1/2: 10.179045 and 10.179045
+all checks passed

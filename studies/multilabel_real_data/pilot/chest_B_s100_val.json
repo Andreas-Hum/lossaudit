@@ -1,0 +1,174 @@
+{
+ "data": "chest",
+ "arm": "B",
+ "seed": 100,
+ "split": "val",
+ "epochs": 8,
+ "train_loss": [
+  2.03317,
+  2.00026,
+  1.99113,
+  1.9833,
+  1.97508,
+  1.96555,
+  1.95732,
+  1.95215
+ ],
+ "seconds": 816.2,
+ "labels": [
+  {
+   "label": "atelectasis",
+   "pos_weight": 8.813406944274902,
+   "group": "L",
+   "train_pos": 7996,
+   "n": 11219,
+   "pos": 1119,
+   "pred_pos": 6150,
+   "tp": 966,
+   "auc": 0.7593436501827127
+  },
+  {
+   "label": "cardiomegaly",
+   "pos_weight": 39.2400016784668,
+   "group": "H",
+   "train_pos": 1950,
+   "n": 11219,
+   "pos": 240,
+   "pred_pos": 11218,
+   "tp": 240,
+   "auc": 0.8616472356316605
+  },
+  {
+   "label": "effusion",
+   "pos_weight": 7.4729509353637695,
+   "group": "L",
+   "train_pos": 9261,
+   "n": 11219,
+   "pos": 1292,
+   "pred_pos": 4858,
+   "tp": 1120,
+   "auc": 0.8301349074248204
+  },
+  {
+   "label": "infiltration",
+   "pos_weight": 4.639499664306641,
+   "group": "L",
+   "train_pos": 13914,
+   "n": 11219,
+   "pos": 2018,
+   "pred_pos": 5747,
+   "tp": 1407,
+   "auc": 0.6707967602521767
+  },
+  {
+   "label": "mass",
+   "pos_weight": 18.676027297973633,
+   "group": "M",
+   "train_pos": 3988,
+   "n": 11219,
+   "pos": 625,
+   "pred_pos": 9989,
+   "tp": 612,
+   "auc": 0.7806885406834057
+  },
+  {
+   "label": "nodule",
+   "pos_weight": 16.935543060302734,
+   "group": "M",
+   "train_pos": 4375,
+   "n": 11219,
+   "pos": 613,
+   "pred_pos": 10783,
+   "tp": 607,
+   "auc": 0.6342161736146765
+  },
+  {
+   "label": "pneumonia",
+   "pos_weight": 79.2331314086914,
+   "group": "H",
+   "train_pos": 978,
+   "n": 11219,
+   "pos": 133,
+   "pred_pos": 11219,
+   "tp": 133,
+   "auc": 0.7323203824101115
+  },
+  {
+   "label": "pneumothorax",
+   "pos_weight": 20.17894744873047,
+   "group": "M",
+   "train_pos": 3705,
+   "n": 11219,
+   "pos": 504,
+   "pred_pos": 9727,
+   "tp": 492,
+   "auc": 0.7858209452703153
+  },
+  {
+   "label": "consolidation",
+   "pos_weight": 23.047809600830078,
+   "group": "M",
+   "train_pos": 3263,
+   "n": 11219,
+   "pos": 447,
+   "pred_pos": 11152,
+   "tp": 447,
+   "auc": 0.7775851885449974
+  },
+  {
+   "label": "edema",
+   "pos_weight": 45.43077087402344,
+   "group": "H",
+   "train_pos": 1690,
+   "n": 11219,
+   "pos": 200,
+   "pred_pos": 11219,
+   "tp": 200,
+   "auc": 0.868957255649333
+  },
+  {
+   "label": "emphysema",
+   "pos_weight": 42.6175651550293,
+   "group": "H",
+   "train_pos": 1799,
+   "n": 11219,
+   "pos": 208,
+   "pred_pos": 11219,
+   "tp": 208,
+   "auc": 0.753049834780604
+  },
+  {
+   "label": "fibrosis",
+   "pos_weight": 66.76165771484375,
+   "group": "H",
+   "train_pos": 1158,
+   "n": 11219,
+   "pos": 166,
+   "pred_pos": 11219,
+   "tp": 166,
+   "auc": 0.7067077683755923
+  },
+  {
+   "label": "pleural_thickening",
+   "pos_weight": 33.43088912963867,
+   "group": "H",
+   "train_pos": 2279,
+   "n": 11219,
+   "pos": 372,
+   "pred_pos": 11216,
+   "tp": 372,
+   "auc": 0.7461857051798674
+  },
+  {
+   "label": "hernia",
+   "pos_weight": 543.9166870117188,
+   "group": "H",
+   "train_pos": 144,
+   "n": 11219,
+   "pos": 41,
+   "pred_pos": 11219,
+   "tp": 41,
+   "auc": 0.7113253821749168
+  }
+ ]
+}
