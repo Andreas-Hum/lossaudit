@@ -9,8 +9,10 @@ that one, label present or absent. Training pushes a network towards that answer
 It grew out of an audit of 105 loss configurations in PyTorch, Keras, MONAI and timm (December 2026). Most of them
 keep the intended decision. One combination does not, and it is present in all four libraries: **class weights
 together with label smoothing**. This package contains the check, the finding and a fix. The full table of that audit
-is not in this repository; `examples/four_libraries.py` measures the affected calls again. A study on two real
-multi-label data sets (`studies/multilabel_real_data/`) shows the effect and the fix in trained networks.
+is not in this repository; `examples/four_libraries.py` measures the affected calls again. The same combination was
+afterwards measured in three more libraries, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain
+(`examples/more_libraries.py`). A study on two real multi-label data sets (`studies/multilabel_real_data/`) shows
+the effect and the fix in trained networks.
 
 Version 0.1.0. Not on the Python package index yet. MIT licence.
 
@@ -106,6 +108,32 @@ any sampling.
 The PyTorch case is the subject of pytorch/pytorch issue 104776 ("torch.nn.CrossEntropyLoss: class weighting changes
 label_smoothing"), and the Keras case of keras-team/keras issue 24632.
 
+### Three more libraries
+
+`examples/more_libraries.py` runs the loss code of three further libraries (output in
+`examples/output/more_libraries.txt`; segmentation-models-pytorch 0.6.0, pytorch-toolbelt 0.8.0, mmpretrain 1.2.0;
+smoothing 0.1). It loads only the files that define these losses from the installed packages. For mmpretrain the
+decorator that enters a class in the library's registry is replaced by one that does nothing; the loss code runs
+unchanged.
+
+| Several classes | Decisions changed, weights from 1 to 10 (K = 3, K = 10) | Certain inputs flip at weight ratio (K = 3, K = 10) |
+|---|---|---|
+| mmpretrain `LabelSmoothLoss(label_smooth_val=0.1, class_weight=w)` | 2.4%, 1.6% | 28.0, 91.0 |
+
+| One logit: label probability above which the best answer is "present" | r = 5 | r = 8 | r = 10 | r = 20 | r = 100 |
+|---|---|---|---|---|---|
+| intended, `1 / (1 + pos_weight)` | 0.1667 | 0.1111 | 0.0909 | 0.0476 | 0.0099 |
+| segmentation_models_pytorch `SoftBCEWithLogitsLoss(smooth_factor=0.1, pos_weight=r)` | 0.0833 | 0.0139 | every input | every input | every input |
+| pytorch_toolbelt `SoftBCEWithLogitsLoss(smooth_factor=0.1, pos_weight=r)` | 0.0833 | 0.0139 | every input | every input | every input |
+| mmpretrain `LabelSmoothLoss(label_smooth_val=0.1, mode='multi_label', pos_weight=r)` | 0.0833 | 0.0139 | every input | every input | every input |
+| `losslens.fixes.binary_cross_entropy_with_logits(pos_weight=r, label_smoothing=0.2)` | 0.1667 | 0.1111 | 0.0909 | 0.0476 | 0.0099 |
+
+These three one-logit losses set the targets to `s` and `1 − s`, where timm sets them to `ε/2` and `1 − ε/2`, so the
+same number acts twice as strongly. The threshold is `(1/(1 + r) − s) / (1 − 2s)`. It reaches zero at `r = 1/s − 1`,
+which is 9 at `s = 0.1`, and from there on the best answer is "present" for every input. Weighting by negatives over
+positives gives `r ≥ 9` to every label, or foreground class, with a frequency of at most 10%. The fix moves the same
+share of each target, `2s`, to `1/(1 + r)` instead of 1/2.
+
 ## The fix
 
 Smooth towards 1/weight instead of uniformly:
@@ -200,7 +228,7 @@ and targets `[M]` of zeros and ones.
 ```
 pip install -e .          # from a clone of this repository
 python -m losslens        # a short tour, computed on the spot
-pytest                    # 28 tests against closed forms, about a minute on one core
+pytest                    # 32 tests against closed forms, about a minute and a half on one core
 ```
 
 `studies/` is not part of the installed package.
@@ -215,6 +243,8 @@ pytest                    # 28 tests against closed forms, about a minute on one
   10). It is severe at large ratios, which inverse-frequency weights reach on strongly imbalanced data, above all
   with two classes or with one logit per label.
 * The share of changed decisions is over random label distributions, not over the inputs of a real task.
+* How often the two options are set together in practice is not known. No survey of training configurations was
+  made.
 * At the minimiser the ranking of inputs is not affected, and in the study it changed little. So a threshold
   tuned per label on validation data should compensate for most of the one-logit case. That was not tested.
 * The check is numerical. "Keeps the decision" is a statement about the sampled label distributions and the certain
@@ -227,5 +257,5 @@ pytest                    # 28 tests against closed forms, about a minute on one
 Studying a loss through its minimiser is classical: proper scoring rules, classification calibration (Bartlett,
 Jordan and McAuliffe, 2006; Tewari and Bartlett, 2007) and cost-sensitive decision thresholds (Elkan, 2001). Label
 smoothing is from Szegedy et al. (2016), and logit adjustment for long-tailed data from Menon et al. (2021). This
-package adds a check that runs on your own loss, the observation that one pattern recurs in four libraries, and
+package adds a check that runs on your own loss, the observation that one pattern recurs in seven libraries, and
 the fix as drop-in functions.

@@ -1,0 +1,19 @@
+torch 2.15.0+cpu, segmentation-models-pytorch 0.6.0, pytorch-toolbelt 0.8.0, mmpretrain 1.2.0; smoothing 0.1
+
+Several classes                                                                 decisions changed     certain inputs flip
+                                                                                (weights 1 to 10)     at weight ratio
+                                                                                  K=3     K=10        K=3      K=10
+mmpretrain  LabelSmoothLoss(label_smooth_val=0.1, class_weight=w)                 2.4%     1.6%      28.0      91.0
+  fix       losslens.fixes.cross_entropy(weight=w, label_smoothing=0.1)           0.0%     0.0%     never     never
+
+One logit: label probability above which the best answer is positive
+                                                                                  r = 5     r = 8    r = 10    r = 20   r = 100
+            intended: 1 / (1 + pos_weight)                                       0.1667    0.1111    0.0909    0.0476    0.0099
+            closed form for targets s and 1 - s: (1/(1 + r) - s) / (1 - 2 s)     0.0833    0.0139    always    always    always
+segmentation_models_pytorch  SoftBCEWithLogitsLoss(                              0.0833    0.0139    always    always    always
+            smooth_factor=0.1, pos_weight=r)
+pytorch_toolbelt  SoftBCEWithLogitsLoss(smooth_factor=0.1, pos_weight=r)         0.0833    0.0139    always    always    always
+mmpretrain  LabelSmoothLoss(label_smooth_val=0.1, mode='multi_label',            0.0833    0.0139    always    always    always
+            pos_weight=r)
+  fix       losslens.fixes.binary_cross_entropy_with_logits(                     0.1667    0.1111    0.0909    0.0476    0.0099
+            pos_weight=r, label_smoothing=0.2)

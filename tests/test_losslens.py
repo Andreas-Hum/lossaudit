@@ -133,6 +133,21 @@ def test_pos_weight_with_uniform_smoothing_moves_the_threshold(r, verdict):
     assert rep.asked_when_absent == pytest.approx(r * EPS / 2 / (r * EPS / 2 + 1 - EPS / 2), abs=2e-4)
 
 
+@pytest.mark.parametrize("r,verdict", [(5.0, "shifted"), (8.0, "shifted"), (10.0, "always positive"),
+                                       (20.0, "always positive")])
+def test_targets_smoothed_to_s_and_one_minus_s_act_twice_as_strongly(r, verdict):
+    # the convention of segmentation_models_pytorch, pytorch_toolbelt and mmpretrain: targets s and 1 - s
+    s, t = EPS, torch.tensor(r, dtype=torch.float64)
+    rep = losslens.check_binary(lambda z, y: bce(z, (1 - y) * s + y * (1 - s), pos_weight=t, reduction="none"),
+                                pos_weight=r)
+    assert rep.verdict == verdict
+    assert rep.threshold == pytest.approx(max(0.0, (1 / (1 + r) - s) / (1 - 2 * s)), abs=1e-6)       # 0.0833, 0.0139
+    assert rep.asked_when_absent == pytest.approx(r * s / (r * s + 1 - s), abs=2e-4)
+    fixed = losslens.check_binary(lambda z, y: fixes.binary_cross_entropy_with_logits(
+        z, y, pos_weight=t, label_smoothing=2 * s, reduction="none"), pos_weight=r)
+    assert fixed.keeps_decision and fixed.threshold == pytest.approx(1 / (1 + r), abs=1e-6)
+
+
 @pytest.mark.parametrize("r", [5.0, 18.0, 20.0, 100.0])
 def test_the_binary_fix_keeps_the_threshold(r):
     t = torch.tensor(r, dtype=torch.float64)
