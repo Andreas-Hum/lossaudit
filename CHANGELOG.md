@@ -25,5 +25,5 @@ The first version.
   `audit/README.md`): 86 keep the intended decision and 30 change it, each with its reason.
 - A study on two real multi-label data sets, GoEmotions and ChestMNIST, with its registration, every run file and
   its report (`studies/multilabel_real_data/`), and a synthetic demonstration (`examples/trained_model.py`).
-- 53 tests against closed forms and PyTorch's own losses. The type hints are checked with mypy and shipped with
-  the package.
+- 55 tests: the package against closed forms and PyTorch's own losses, the command, and the files that a release
+  is made from. The type hints are checked with mypy and shipped with the package.

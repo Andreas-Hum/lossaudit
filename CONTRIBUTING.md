@@ -58,3 +58,17 @@ To run ruff on every commit, install the hooks once with `pip install pre-commit
 - A bug fix comes with a test that fails before the fix and passes after it.
 - Follow the existing code: `ruff format` decides the layout (line length 120).
 - Measure before claiming, and state the limits. The "Limits" section of the README is part of the result.
+
+## Releases
+
+A release is made in two steps:
+
+1. Write the new version into `pyproject.toml`, `src/lossaudit/__init__.py`, `CITATION.cff` (with the date) and
+   the BibTeX entry in the README, and give its changes a heading in `CHANGELOG.md`. A test fails while these
+   disagree.
+2. Publish a release on GitHub whose tag is `v` followed by the version, such as `v0.1.0`.
+
+Publishing the release starts the Publish workflow. It runs the checks of CI on the tag and uploads the package
+that they built and installed to the Python package index. The upload uses trusted publishing, so no password or
+token is stored in the repository. If the tag and the version of the package differ, nothing is uploaded. The
+index accepts a version only once, so a mistake in a release is corrected with a new version.

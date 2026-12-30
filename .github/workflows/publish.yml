@@ -1,0 +1,38 @@
+name: Publish
+
+# A release published on GitHub: the checks of the CI workflow run on the tag of the release, and the package that
+# they built and installed is uploaded to the Python package index. The upload uses trusted publishing: the index
+# accepts it because it comes from this workflow in this repository, so no password or token is stored anywhere.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: upload to the Python package index
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/lossaudit/
+    permissions:
+      id-token: write  # the proof of where the upload comes from, which trusted publishing checks
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: The tag of the release is the version of the package
+        run: |
+          ls -l dist
+          version="${GITHUB_REF_NAME#v}"
+          test -f "dist/lossaudit-$version.tar.gz"
+          test -f "dist/lossaudit-$version-py3-none-any.whl"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

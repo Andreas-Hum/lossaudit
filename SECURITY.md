@@ -15,6 +15,9 @@ you prefer otherwise.
 
 - **lossaudit runs the loss you give it.** `check`, `check_binary`, `ask` and `flip_ratio` call your loss function
   on tensors they create. The package itself opens no files and makes no network connections.
+- **The `lossaudit` command runs the Python you give it.** Its `LOSS` argument is evaluated as a Python
+  expression or imported from the module you name, and modules in the current directory can be imported, as
+  with `python -c`. Run it on code you trust.
 - **The examples run code from other libraries.** The scripts in `examples/` import losses from Keras, MONAI, timm
   and others when those are installed. You are trusting the publishers of the libraries you install.
 - **The study reads data that you download yourself.** `studies/multilabel_real_data/data.py` names the two public

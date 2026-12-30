@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
-    <img alt="lossaudit" src="docs/logo-light.svg" width="340">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Andreas-Hum/lossaudit/main/docs/logo-dark.svg">
+    <img alt="lossaudit" src="https://raw.githubusercontent.com/Andreas-Hum/lossaudit/main/docs/logo-light.svg" width="340">
   </picture>
 </h1>
 
@@ -34,8 +34,8 @@ that one, label present or absent. Training pushes a network towards that answer
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/figure-dark.svg">
-    <img alt="Left: the probability a one-logit loss asks for at an input whose label is certainly absent, against pos_weight. With pos_weight alone it is 0 and with the fix it stays below 0.1, but with pos_weight and label smoothing 0.1 together it rises and crosses the decision threshold 0.5 at pos_weight 19. Right: share of test inputs predicted present on rare labels by trained networks. GoEmotions: 14.9% with pos_weight alone, 99.9% with label smoothing 0.1, 16.8% with the fix. ChestMNIST: 23.6%, 100.0% and 23.8%." src="docs/figure-light.svg" width="830">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Andreas-Hum/lossaudit/main/docs/figure-dark.svg">
+    <img alt="Left: the probability a one-logit loss asks for at an input whose label is certainly absent, against pos_weight. With pos_weight alone it is 0 and with the fix it stays below 0.1, but with pos_weight and label smoothing 0.1 together it rises and crosses the decision threshold 0.5 at pos_weight 19. Right: share of test inputs predicted present on rare labels by trained networks. GoEmotions: 14.9% with pos_weight alone, 99.9% with label smoothing 0.1, 16.8% with the fix. ChestMNIST: 23.6%, 100.0% and 23.8%." src="https://raw.githubusercontent.com/Andreas-Hum/lossaudit/main/docs/figure-light.svg" width="830">
   </picture>
 </p>
 <p align="center"><i>Left: with <code>pos_weight</code> and label smoothing 0.1 together, the loss asks for the
@@ -48,7 +48,7 @@ lossaudit grew out of an audit of 105 loss configurations in PyTorch, Keras, MON
 them keep the intended decision. One combination does not, and it is present in all four libraries: **class weights
 together with label smoothing**. It was afterwards found in three more libraries, segmentation_models_pytorch,
 pytorch_toolbelt and mmpretrain. This package contains the check, the finding and a fix. It also contains a second
-audit, run with the package itself: [`audit/README.md`](audit/README.md) lists what 116 loss calls from eight
+audit, run with the package itself: [`audit/README.md`][audit] lists what 116 loss calls from eight
 libraries ask for. The examples measure the affected calls one by one (`examples/four_libraries.py`,
 `examples/more_libraries.py`), and a study on two real multi-label data sets (`studies/multilabel_real_data/`) shows
 the effect and the fix in trained networks.
@@ -61,25 +61,22 @@ the effect and the fix in trained networks.
 - **One finding in seven libraries.** Class weights together with label smoothing change the decision in PyTorch,
   Keras, MONAI, timm, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain. The examples measure each call
   again, and their outputs are saved in `examples/output/`.
-- **An audit of 116 loss calls.** [`audit/README.md`](audit/README.md) gives the result of the check for 116 calls of
+- **An audit of 116 loss calls.** [`audit/README.md`][audit] gives the result of the check for 116 calls of
   classification losses from eight libraries. 86 keep the intended decision and 30 change it, each with its reason.
 - **A drop-in fix.** The functions in `lossaudit.fixes` are called like their PyTorch namesakes and smooth towards
   1/weight, which keeps the decision at every weight ratio.
 - **Checked in trained networks.** In a study on two real multi-label data sets, five predictions were written down
   before the test splits were evaluated. All five held in every seed (96 of 96 parts).
-- **Tested against mathematics.** The 53 tests compare the package with closed forms and with PyTorch's own
-  losses, so the checker is not tested against itself.
+- **Tested against mathematics.** The tests compare the package with closed forms and with PyTorch's own losses,
+  so the checker is not tested against itself.
 - **Small.** One dependency, PyTorch. No data is downloaded and nothing is trained when you run a check.
 
 ## Installation
 
-lossaudit needs Python 3.10 or newer and PyTorch 2.0 or newer. It is not on the Python package index yet, so install
-it from a clone of this repository:
+lossaudit needs Python 3.10 or newer and PyTorch 2.0 or newer. This installs the current state of the repository:
 
 ```sh
-git clone https://github.com/Andreas-Hum/lossaudit
-cd lossaudit
-pip install .
+pip install git+https://github.com/Andreas-Hum/lossaudit
 ```
 
 If PyTorch is not installed yet, install it first as [pytorch.org](https://pytorch.org/get-started/locally/)
@@ -219,7 +216,7 @@ share of each target, `2s`, to `1/(1 + r)` instead of 1/2.
 
 ## What common losses ask for
 
-[`audit/README.md`](audit/README.md) gives the result of the check for 116 calls of classification losses from eight
+[`audit/README.md`][audit] gives the result of the check for 116 calls of classification losses from eight
 libraries: PyTorch, torchvision, Keras, timm, MONAI, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain.
 `audit/audit.py` writes that page, so none of its numbers is typed by hand, and the page lists the version of every
 library. 86 of the calls keep the intended decision and 30 change it:
@@ -433,14 +430,14 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-The 53 tests take about a minute and a half on one core. [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions,
+The 55 tests take about a minute and a half on one core. [CONTRIBUTING.md][contributing] has the conventions,
 among them the two rules that keep the numbers honest: a number in this file comes from a saved output, and the
-registered files of a study are never edited. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+registered files of a study are never edited. [CHANGELOG.md][changelog] lists what changed in each version.
 
 ## Citing
 
 If you use lossaudit or its findings, please cite it. GitHub's "Cite this repository" button reads
-[CITATION.cff](CITATION.cff); in BibTeX:
+[CITATION.cff][citation]; in BibTeX:
 
 ```bibtex
 @software{hummelmose_lossaudit_2026,
@@ -454,4 +451,12 @@ If you use lossaudit or its findings, please cite it. GitHub's "Cite this reposi
 
 ## Licence
 
-[MIT](LICENSE).
+[MIT][licence].
+
+<!-- Links to files of the repository are written out in full, and so are the pictures at the top: this file is
+     also the page of the package on the Python package index, where a relative link leads nowhere. -->
+[audit]: https://github.com/Andreas-Hum/lossaudit/blob/main/audit/README.md
+[changelog]: https://github.com/Andreas-Hum/lossaudit/blob/main/CHANGELOG.md
+[citation]: https://github.com/Andreas-Hum/lossaudit/blob/main/CITATION.cff
+[contributing]: https://github.com/Andreas-Hum/lossaudit/blob/main/CONTRIBUTING.md
+[licence]: https://github.com/Andreas-Hum/lossaudit/blob/main/LICENSE
