@@ -1,17 +1,45 @@
-name: tests
+name: CI
 
+# Every push and pull request: the linter and the type checker, the tests on the oldest and the newest supported
+# versions of Python and PyTorch, and the package built, installed from its wheel and run.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
 jobs:
-  tests:
-    name: Python ${{ matrix.python }}, ${{ matrix.torch }}
+  lint:
+    name: lint and types
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install (CPU-only torch)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+
+  test:
+    name: test (Python ${{ matrix.python }}, ${{ matrix.torch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -21,13 +49,34 @@ jobs:
           - python: "3.13"
             torch: "torch"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - name: Install
+      - name: Install (CPU-only torch)
         run: |
           pip install "${{ matrix.torch }}" --index-url https://download.pytorch.org/whl/cpu
           pip install -e ".[test]"
-      - name: Test
-        run: pytest -q
+      - run: pytest -q
+
+  package:
+    name: build and install the package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Build the sdist and the wheel
+        run: |
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+      - name: Install the wheel and run it outside the checkout
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          python -m losslens
+          python -c "import losslens; from importlib.resources import files; assert files('losslens').joinpath('py.typed').is_file(); print('losslens', losslens.__version__, 'with its typing marker')"
