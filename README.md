@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Andreas-Hum/lossaudit/actions/workflows/ci.yml"><img src="https://github.com/Andreas-Hum/lossaudit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://pypi.org/project/lossaudit/"><img src="https://img.shields.io/pypi/v/lossaudit.svg?label=PyPI&amp;color=006dad" alt="Version on the Python package index"></a>
   <a href="https://github.com/Andreas-Hum/lossaudit/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-3776ab.svg" alt="Python 3.10 or newer"></a>
   <a href="https://github.com/Andreas-Hum/lossaudit/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c.svg" alt="PyTorch 2.0 or newer"></a>
   <a href="https://github.com/Andreas-Hum/lossaudit/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2a78d6.svg" alt="MIT licence"></a>
