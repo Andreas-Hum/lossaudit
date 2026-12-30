@@ -1,0 +1,32 @@
+name: Bug report
+description: Something does not work as documented, or a check gives a wrong verdict.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Security problems go through the private process in SECURITY.md instead.
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Python, PyTorch and losslens. The first line of `python -m losslens` prints the last two.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: The smallest Python code that shows the problem, with the loss it checks.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: >-
+        Include the printed report or the full traceback. If you know what the loss should ask for, for example
+        from a closed form, say so.
+    validations:
+      required: true
