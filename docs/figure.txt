@@ -1,0 +1,15 @@
+Numbers of docs/figure-light.svg and docs/figure-dark.svg, written by docs/figure.py.
+
+Left panel: probability asked for where the label is certainly absent (smoothing 0.1).
+pos_weight       pos_weight alone: closed form, measured  with label smoothing 0.1: closed form, measured           with the fix: closed form, measured
+         1                                0.0000, 0.0000                                0.0500, 0.0500                                0.0500, 0.0500
+         2                                0.0000, 0.0000                                0.0952, 0.0953                                0.0645, 0.0645
+         5                                0.0000, 0.0000                                0.2083, 0.2083                                0.0781, 0.0781
+        10                                0.0000, 0.0000                                0.3448, 0.3448                                0.0840, 0.0840
+        20                                0.0000, 0.0000                                0.5128, 0.5127                                0.0873, 0.0873
+        50                                0.0000, 0.0000                                0.7246, 0.7247                                0.0894, 0.0895
+       100                                0.0000, 0.0000                                0.8403, 0.8404                                0.0902, 0.0901
+
+Right panel: share of test inputs predicted present, labels with pos_weight of at least 30.
+  GoEmotions (16 labels, 5 seeds): pos_weight alone 14.9%, with label smoothing 0.1 99.9%, with the fix 16.8%
+  ChestMNIST (7 labels, 3 seeds): pos_weight alone 23.6%, with label smoothing 0.1 100.0%, with the fix 23.8%
