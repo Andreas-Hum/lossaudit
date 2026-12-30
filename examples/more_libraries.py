@@ -7,6 +7,7 @@ the library and its other dependencies are not needed (`pip install --no-deps <n
 the decorator that enters a class in the library's registry is replaced by one that does nothing; the loss code
 itself runs unchanged.  Libraries that are not installed are skipped.  Every number printed is computed here.
 """
+
 import importlib.metadata as metadata
 import importlib.util
 import os
@@ -78,9 +79,11 @@ def soft_bce(package):
     module = load_file(f"_{package}_soft_bce", os.path.join(package_dir(package), "losses", "soft_bce.py"))
 
     def make(r):
-        fn = module.SoftBCEWithLogitsLoss(smooth_factor=EPS, pos_weight=torch.tensor(r, dtype=torch.float64),
-                                          reduction="none")
+        fn = module.SoftBCEWithLogitsLoss(
+            smooth_factor=EPS, pos_weight=torch.tensor(r, dtype=torch.float64), reduction="none"
+        )
         return lambda z, y: fn(z, y)
+
     return make
 
 
@@ -88,7 +91,7 @@ def mmpretrain_label_smooth_loss():
     """LabelSmoothLoss of mmpretrain, from the three files that define it."""
     losses_dir = os.path.join(package_dir("mmpretrain"), "models", "losses")
 
-    class Registry:                                  # stands in for the library's registry of model classes
+    class Registry:  # stands in for the library's registry of model classes
         @staticmethod
         def register_module(*args, **kwargs):
             return lambda cls: cls
@@ -105,8 +108,10 @@ def mmpretrain_label_smooth_loss():
     return module.LabelSmoothLoss
 
 
-print(", ".join(version(n) for n in ("torch", "segmentation-models-pytorch", "pytorch-toolbelt", "mmpretrain"))
-      + f"; smoothing {EPS}\n")
+print(
+    ", ".join(version(n) for n in ("torch", "segmentation-models-pytorch", "pytorch-toolbelt", "mmpretrain"))
+    + f"; smoothing {EPS}\n"
+)
 
 LabelSmoothLoss = None
 try:
@@ -118,20 +123,27 @@ print("Several classes" + " " * 65 + "decisions changed     certain inputs flip"
 print(" " * 80 + "(weights 1 to 10)     at weight ratio")
 print(" " * 80 + "  K=3     K=10        K=3      K=10")
 if LabelSmoothLoss is not None:
+
     def mm_classes(w):
-        fn = LabelSmoothLoss(label_smooth_val=EPS, num_classes=len(w), class_weight=[float(v) for v in w],
-                             reduction="none")
+        fn = LabelSmoothLoss(
+            label_smooth_val=EPS, num_classes=len(w), class_weight=[float(v) for v in w], reduction="none"
+        )
         return lambda z, y: fn(z, y)
+
     scores_row("mmpretrain  LabelSmoothLoss(label_smooth_val=0.1, class_weight=w)", mm_classes)
-scores_row("  fix       losslens.fixes.cross_entropy(weight=w, label_smoothing=0.1)",
-           lambda w: lambda z, y: fixes.cross_entropy(z, y, weight=w, label_smoothing=EPS, reduction="none"))
+scores_row(
+    "  fix       losslens.fixes.cross_entropy(weight=w, label_smoothing=0.1)",
+    lambda w: lambda z, y: fixes.cross_entropy(z, y, weight=w, label_smoothing=EPS, reduction="none"),
+)
 
 print("\nOne logit: label probability above which the best answer is positive")
-print(" " * 80 + "   ".join(f"{'r = %g' % r:>7}" for r in RATIOS))
+print(" " * 80 + "   ".join(f"{f'r = {r:g}':>7}" for r in RATIOS))
 print(f"{'            intended: 1 / (1 + pos_weight)':<80}" + "   ".join(f"{1 / (1 + r):7.4f}" for r in RATIOS))
 closed = [(1 / (1 + r) - EPS) / (1 - 2 * EPS) for r in RATIOS]
-print(f"{'            closed form for targets s and 1 - s: (1/(1 + r) - s) / (1 - 2 s)':<80}"
-      + "   ".join(f"{c:7.4f}" if c > 0 else " always" for c in closed))
+print(
+    f"{'            closed form for targets s and 1 - s: (1/(1 + r) - s) / (1 - 2 s)':<80}"
+    + "   ".join(f"{c:7.4f}" if c > 0 else " always" for c in closed)
+)
 for package in ("segmentation_models_pytorch", "pytorch_toolbelt"):
     try:
         make = soft_bce(package)
@@ -143,16 +155,24 @@ for package in ("segmentation_models_pytorch", "pytorch_toolbelt"):
     else:
         binary_row(f"{package}  SoftBCEWithLogitsLoss(smooth_factor=0.1, pos_weight=r)", make)
 if LabelSmoothLoss is not None:
+
     def mm_labels(r):
         # two labels, so that the targets are read as a multi-label matrix; the first one is measured
-        fn = LabelSmoothLoss(label_smooth_val=EPS, mode="multi_label", use_sigmoid=True, pos_weight=[r, r],
-                             reduction="none")
+        fn = LabelSmoothLoss(
+            label_smooth_val=EPS, mode="multi_label", use_sigmoid=True, pos_weight=[r, r], reduction="none"
+        )
         return lambda z, y: fn(torch.stack([z, torch.zeros_like(z)], 1), torch.stack([y, torch.zeros_like(y)], 1))[:, 0]
+
     binary_row("mmpretrain  LabelSmoothLoss(label_smooth_val=0.1, mode='multi_label',", mm_labels, "pos_weight=r)")
 
 # These calls move a share 2 s of every target to 1/2 (targets s and 1 - s).  The fix moves the same share to
 # 1 / (1 + r) instead, which is label_smoothing = 2 s in losslens.fixes.
-binary_row("  fix       losslens.fixes.binary_cross_entropy_with_logits(",
-           lambda r: lambda z, y: fixes.binary_cross_entropy_with_logits(
-               z, y, pos_weight=torch.tensor(r, dtype=z.dtype), label_smoothing=2 * EPS, reduction="none"),
-           "pos_weight=r, label_smoothing=0.2)")
+binary_row(
+    "  fix       losslens.fixes.binary_cross_entropy_with_logits(",
+    lambda r: (
+        lambda z, y: fixes.binary_cross_entropy_with_logits(
+            z, y, pos_weight=torch.tensor(r, dtype=z.dtype), label_smoothing=2 * EPS, reduction="none"
+        )
+    ),
+    "pos_weight=r, label_smoothing=0.2)",
+)

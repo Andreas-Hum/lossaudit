@@ -1,4 +1,5 @@
 """Every number here is a closed form, so the checker is tested against mathematics and not against itself."""
+
 import pytest
 import torch
 import torch.nn.functional as F
@@ -58,7 +59,7 @@ def test_weights_times_smoothing_follow_the_formula_and_change_the_decision():
     assert torch.allclose(losslens.ask(loss, P), norm(w * ((1 - EPS) * P + EPS / 3)), atol=1e-7)
     rep = losslens.check(loss, 3, class_weights=w)
     assert not rep.keeps_decision and rep.changed > 0
-    assert rep.certain_flips == [(0, 2), (1, 2)]          # ratio 30 is past the flip at 28
+    assert rep.certain_flips == [(0, 2), (1, 2)]  # ratio 30 is past the flip at 28
     assert rep.worst["intended"] != rep.worst["chosen"]
     assert "CHANGES THE DECISION" in str(rep)
 
@@ -66,7 +67,7 @@ def test_weights_times_smoothing_follow_the_formula_and_change_the_decision():
 @pytest.mark.parametrize("K", [2, 3, 10])
 def test_flip_ratio_matches_the_closed_form(K):
     make = lambda w: lambda z, y: ce(z, y, weight=w, label_smoothing=EPS, reduction="none")
-    assert losslens.flip_ratio(make, K) == pytest.approx((K * (1 - EPS) + EPS) / EPS, rel=1e-4)   # 19, 28 and 91
+    assert losslens.flip_ratio(make, K) == pytest.approx((K * (1 - EPS) + EPS) / EPS, rel=1e-4)  # 19, 28 and 91
 
 
 @pytest.mark.parametrize("K,ratio", [(3, 30.0), (10, 200.0), (3, 1e5)])
@@ -88,13 +89,14 @@ def test_the_fix_never_flips():
 def test_focal_loss_keeps_the_decision_but_is_not_proper():
     def focal(z, y, gamma=2.0):
         logq = F.log_softmax(z, 1).gather(1, y[:, None]).squeeze(1)
-        return -(1 - logq.exp()) ** gamma * logq
+        return -((1 - logq.exp()) ** gamma) * logq
+
     rep = losslens.check(focal, 3)
     assert rep.keeps_decision and rep.gap > 0.01
 
 
 def test_loss_objects_and_single_precision_weights_are_handled():
-    w = torch.tensor([1.0, 1.0, 30.0])                    # float32, reduction='mean': both are dealt with
+    w = torch.tensor([1.0, 1.0, 30.0])  # float32, reduction='mean': both are dealt with
     rep = losslens.check(torch.nn.CrossEntropyLoss(weight=w, label_smoothing=EPS), 3, class_weights=w)
     assert rep.precision == "single" and rep.certain_flips == [(0, 2), (1, 2)]
     fixed = losslens.check(fixes.CrossEntropyLoss(weight=w, label_smoothing=EPS), 3, class_weights=w)
@@ -118,41 +120,50 @@ def test_plain_bce_and_pos_weight_put_the_threshold_where_expected():
     assert losslens.check_binary(lambda z, y: bce(z, y, reduction="none")).threshold == pytest.approx(0.5, abs=1e-6)
     for r in (5.0, 18.0, 20.0, 100.0):
         t = torch.tensor(r, dtype=torch.float64)
-        rep = losslens.check_binary(lambda z, y: bce(z, y, pos_weight=t, reduction="none"), pos_weight=r)
+        rep = losslens.check_binary(lambda z, y, t=t: bce(z, y, pos_weight=t, reduction="none"), pos_weight=r)
         assert rep.keeps_decision and rep.threshold == pytest.approx(1 / (1 + r), abs=1e-6)
 
 
-@pytest.mark.parametrize("r,verdict", [(5.0, "shifted"), (18.0, "shifted"), (20.0, "always positive"),
-                                       (100.0, "always positive")])
+@pytest.mark.parametrize(
+    "r,verdict", [(5.0, "shifted"), (18.0, "shifted"), (20.0, "always positive"), (100.0, "always positive")]
+)
 def test_pos_weight_with_uniform_smoothing_moves_the_threshold(r, verdict):
     t = torch.tensor(r, dtype=torch.float64)
-    rep = losslens.check_binary(lambda z, y: bce(z, (1 - EPS) * y + EPS / 2, pos_weight=t, reduction="none"),
-                                pos_weight=r)
+    rep = losslens.check_binary(
+        lambda z, y: bce(z, (1 - EPS) * y + EPS / 2, pos_weight=t, reduction="none"), pos_weight=r
+    )
     assert rep.verdict == verdict
-    assert rep.threshold == pytest.approx(max(0.0, (1 / (1 + r) - EPS / 2) / (1 - EPS)), abs=1e-6)   # 0.1296, 0.0029
+    assert rep.threshold == pytest.approx(max(0.0, (1 / (1 + r) - EPS / 2) / (1 - EPS)), abs=1e-6)  # 0.1296, 0.0029
     assert rep.asked_when_absent == pytest.approx(r * EPS / 2 / (r * EPS / 2 + 1 - EPS / 2), abs=2e-4)
 
 
-@pytest.mark.parametrize("r,verdict", [(5.0, "shifted"), (8.0, "shifted"), (10.0, "always positive"),
-                                       (20.0, "always positive")])
+@pytest.mark.parametrize(
+    "r,verdict", [(5.0, "shifted"), (8.0, "shifted"), (10.0, "always positive"), (20.0, "always positive")]
+)
 def test_targets_smoothed_to_s_and_one_minus_s_act_twice_as_strongly(r, verdict):
     # the convention of segmentation_models_pytorch, pytorch_toolbelt and mmpretrain: targets s and 1 - s
     s, t = EPS, torch.tensor(r, dtype=torch.float64)
-    rep = losslens.check_binary(lambda z, y: bce(z, (1 - y) * s + y * (1 - s), pos_weight=t, reduction="none"),
-                                pos_weight=r)
+    rep = losslens.check_binary(
+        lambda z, y: bce(z, (1 - y) * s + y * (1 - s), pos_weight=t, reduction="none"), pos_weight=r
+    )
     assert rep.verdict == verdict
-    assert rep.threshold == pytest.approx(max(0.0, (1 / (1 + r) - s) / (1 - 2 * s)), abs=1e-6)       # 0.0833, 0.0139
+    assert rep.threshold == pytest.approx(max(0.0, (1 / (1 + r) - s) / (1 - 2 * s)), abs=1e-6)  # 0.0833, 0.0139
     assert rep.asked_when_absent == pytest.approx(r * s / (r * s + 1 - s), abs=2e-4)
-    fixed = losslens.check_binary(lambda z, y: fixes.binary_cross_entropy_with_logits(
-        z, y, pos_weight=t, label_smoothing=2 * s, reduction="none"), pos_weight=r)
+    fixed = losslens.check_binary(
+        lambda z, y: fixes.binary_cross_entropy_with_logits(
+            z, y, pos_weight=t, label_smoothing=2 * s, reduction="none"
+        ),
+        pos_weight=r,
+    )
     assert fixed.keeps_decision and fixed.threshold == pytest.approx(1 / (1 + r), abs=1e-6)
 
 
 @pytest.mark.parametrize("r", [5.0, 18.0, 20.0, 100.0])
 def test_the_binary_fix_keeps_the_threshold(r):
     t = torch.tensor(r, dtype=torch.float64)
-    loss = lambda z, y: fixes.binary_cross_entropy_with_logits(z, y, pos_weight=t, label_smoothing=EPS,
-                                                               reduction="none")
+    loss = lambda z, y: fixes.binary_cross_entropy_with_logits(
+        z, y, pos_weight=t, label_smoothing=EPS, reduction="none"
+    )
     rep = losslens.check_binary(loss, pos_weight=r)
     assert rep.keeps_decision and rep.threshold == pytest.approx(1 / (1 + r), abs=1e-6)
 
@@ -165,14 +176,18 @@ def test_fixes_equal_pytorch_where_nothing_needs_fixing():
     w = torch.tensor([0.5, 1.0, 2.0, 8.0], dtype=torch.float64)
     for red in ("none", "sum", "mean"):
         assert torch.allclose(fixes.cross_entropy(z, y, weight=w, reduction=red), ce(z, y, weight=w, reduction=red))
-        assert torch.allclose(fixes.cross_entropy(z, y, label_smoothing=EPS, reduction=red),
-                              ce(z, y, label_smoothing=EPS, reduction=red))
-        same = torch.full((4,), 3.0, dtype=torch.float64)   # equal weights: 1/weight is uniform
-        assert torch.allclose(fixes.cross_entropy(z, y, weight=same, label_smoothing=EPS, reduction=red),
-                              ce(z, y, weight=same, label_smoothing=EPS, reduction=red))
+        assert torch.allclose(
+            fixes.cross_entropy(z, y, label_smoothing=EPS, reduction=red), ce(z, y, label_smoothing=EPS, reduction=red)
+        )
+        same = torch.full((4,), 3.0, dtype=torch.float64)  # equal weights: 1/weight is uniform
+        assert torch.allclose(
+            fixes.cross_entropy(z, y, weight=same, label_smoothing=EPS, reduction=red),
+            ce(z, y, weight=same, label_smoothing=EPS, reduction=red),
+        )
     t = torch.rand(7, 4, generator=g, dtype=torch.float64).round()
-    assert torch.allclose(fixes.binary_cross_entropy_with_logits(z, t, label_smoothing=EPS),
-                          bce(z, (1 - EPS) * t + EPS / 2))
+    assert torch.allclose(
+        fixes.binary_cross_entropy_with_logits(z, t, label_smoothing=EPS), bce(z, (1 - EPS) * t + EPS / 2)
+    )
     assert torch.allclose(fixes.binary_cross_entropy_with_logits(z, t, pos_weight=w), bce(z, t, pos_weight=w))
 
 
@@ -189,8 +204,9 @@ def test_fix_matches_its_definition_and_its_target_form():
     targets = fixes.smooth_targets(F.one_hot(y, 3).double(), w, EPS)
     assert torch.allclose(targets.sum(1), torch.ones(6, dtype=torch.float64))
     assert torch.allclose(got, ce(z, targets, weight=w, reduction="none"))
-    assert torch.allclose(fixes.cross_entropy(z, F.one_hot(y, 3).double(), weight=w, label_smoothing=EPS,
-                                              reduction="none"), by_hand)
+    assert torch.allclose(
+        fixes.cross_entropy(z, F.one_hot(y, 3).double(), weight=w, label_smoothing=EPS, reduction="none"), by_hand
+    )
     assert torch.allclose(fixes.cross_entropy(z, y, weight=w, label_smoothing=EPS), by_hand.sum() / w[y].sum())
 
 
@@ -206,9 +222,8 @@ def test_fix_handles_images_ignored_pixels_and_zero_weights():
     ref = fixes.cross_entropy(flat_z[keep], flat_y[keep], weight=w, label_smoothing=EPS, reduction="none")
     assert got.shape == y.shape and torch.allclose(got.reshape(-1)[keep], ref)
     assert bool((got.reshape(-1)[~keep] == 0).all())
-    assert torch.allclose(fixes.cross_entropy(z, y, weight=w, label_smoothing=EPS),
-                          ref.sum() / w[flat_y[keep]].sum())
-    w0 = torch.tensor([0.0, 1.0, 3.0], dtype=torch.float64)   # a switched-off class takes no smoothing mass
+    assert torch.allclose(fixes.cross_entropy(z, y, weight=w, label_smoothing=EPS), ref.sum() / w[flat_y[keep]].sum())
+    w0 = torch.tensor([0.0, 1.0, 3.0], dtype=torch.float64)  # a switched-off class takes no smoothing mass
     loss = lambda s, t: fixes.cross_entropy(s, t, weight=w0, label_smoothing=EPS, reduction="none")
     rep = losslens.check(loss, 3, class_weights=w0)
     assert rep.keeps_decision
@@ -222,6 +237,7 @@ def test_timm_multilabel_bce_with_smoothing_and_pos_weight():
         fn = timm_loss.create_classification_loss("bce", multi_label=True, **options)
         fn.reduction = "none"
         return lambda z, y: fn(z[:, None], y[:, None]).reshape(-1)
+
     assert losslens.check_binary(make(pos_weight=20.0), pos_weight=20).keeps_decision
     rep = losslens.check_binary(make(smoothing=EPS, pos_weight=20.0), pos_weight=20)
     assert rep.verdict == "always positive"

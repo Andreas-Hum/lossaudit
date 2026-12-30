@@ -1,4 +1,4 @@
-"""Does it show in a trained model?  A demonstration on synthetic multi-label data (about a minute on a CPU).
+"""Does it show in a trained model?  A demonstration on synthetic multi-label data (a few seconds on a CPU).
 
 Six labels with base rates 30%, 10%, 4%, 3%, 2% and 1%.  A small network is trained three times with
 pos_weight = negatives / positives, as rare labels are commonly weighted:
@@ -14,6 +14,7 @@ Expectations from the loss minimum, written before the first run:
     3. The ranking of inputs is not affected: the area under the ROC curve differs by less than 0.02 between the
        three for every label.  The damage is to the decision at the threshold, not to the ranking.
 """
+
 import torch
 import torch.nn.functional as F
 
@@ -32,7 +33,7 @@ def make_data(n, directions, offsets):
 directions = F.normalize(torch.randn(len(RATES), D), dim=1)
 offsets = torch.zeros(len(RATES))
 probe = torch.randn(200000, D) @ directions.T
-for j, rate in enumerate(RATES):                 # choose each offset so that the label has its base rate
+for j, rate in enumerate(RATES):  # choose each offset so that the label has its base rate
     lo, hi = -20.0, 20.0
     for _ in range(50):
         mid = (lo + hi) / 2
@@ -45,9 +46,11 @@ pos_weight = (1 - y_train.mean(0)) / y_train.mean(0)
 LOSSES = {
     "(a) pos_weight, no smoothing": lambda z, y: F.binary_cross_entropy_with_logits(z, y, pos_weight=pos_weight),
     "(b) pos_weight, smoothing towards 1/2": lambda z, y: F.binary_cross_entropy_with_logits(
-        z, (1 - EPS) * y + EPS / 2, pos_weight=pos_weight),
+        z, (1 - EPS) * y + EPS / 2, pos_weight=pos_weight
+    ),
     "(c) pos_weight, smoothing towards 1/(1 + pos_weight)": lambda z, y: fixes.binary_cross_entropy_with_logits(
-        z, y, pos_weight=pos_weight, label_smoothing=EPS),
+        z, y, pos_weight=pos_weight, label_smoothing=EPS
+    ),
 }
 
 
@@ -63,7 +66,7 @@ for name, loss in LOSSES.items():
     torch.manual_seed(1)
     model = torch.nn.Sequential(torch.nn.Linear(D, 64), torch.nn.ReLU(), torch.nn.Linear(64, len(RATES)))
     opt = torch.optim.Adam(model.parameters(), lr=1e-3)
-    for epoch in range(30):
+    for _ in range(30):
         for idx in torch.randperm(N).split(256):
             opt.zero_grad()
             loss(model(x_train[idx]), y_train[idx]).backward()
@@ -75,6 +78,8 @@ for name, loss in LOSSES.items():
     print("  base rate   predicted present   precision   recall   AUC")
     for j, rate in enumerate(RATES):
         hit = (pred[:, j] * y_test[:, j]).sum()
-        print(f"  {100 * rate:7.0f}%   {100 * float(pred[:, j].mean()):16.1f}%   "
-              f"{float(hit / pred[:, j].sum().clamp(min=1)):9.3f}   {float(hit / y_test[:, j].sum()):6.3f}   "
-              f"{auc(z[:, j], y_test[:, j]):.3f}")
+        print(
+            f"  {100 * rate:7.0f}%   {100 * float(pred[:, j].mean()):16.1f}%   "
+            f"{float(hit / pred[:, j].sum().clamp(min=1)):9.3f}   {float(hit / y_test[:, j].sum()):6.3f}   "
+            f"{auc(z[:, j], y_test[:, j]):.3f}"
+        )

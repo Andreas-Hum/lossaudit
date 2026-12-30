@@ -4,6 +4,7 @@ Same data, model and seeds.  (a) and (b) are timm's multi-label BCE with pos_wei
 (c) is the same loss without smoothing on targets smoothed towards 1 / (1 + pos_weight).
 Expectation, written before the first run: the same picture as trained_model.py.
 """
+
 import torch
 import torch.nn.functional as F
 from timm.loss import create_classification_loss
@@ -21,7 +22,7 @@ def make_data(n, directions, offsets):
 directions = F.normalize(torch.randn(len(RATES), D), dim=1)
 offsets = torch.zeros(len(RATES))
 probe = torch.randn(200000, D) @ directions.T
-for j, rate in enumerate(RATES):                 # choose each offset so that the label has its base rate
+for j, rate in enumerate(RATES):  # choose each offset so that the label has its base rate
     lo, hi = -20.0, 20.0
     for _ in range(50):
         mid = (lo + hi) / 2
@@ -29,15 +30,16 @@ for j, rate in enumerate(RATES):                 # choose each offset so that th
     offsets[j] = (lo + hi) / 2
 x_train, y_train = make_data(N, directions, offsets)
 x_test, y_test = make_data(N, directions, offsets)
-pos_weight = (1 - y_train.mean(0)) / y_train.mean(0)      # what `--loss-pos-weight neg_pos` computes
+pos_weight = (1 - y_train.mean(0)) / y_train.mean(0)  # what `--loss-pos-weight neg_pos` computes
 
 plain = create_classification_loss("bce", multi_label=True, smoothing=0.0, pos_weight=pos_weight)
 smooth = create_classification_loss("bce", multi_label=True, smoothing=EPS, pos_weight=pos_weight)
 LOSSES = {
     "(a) smoothing=0": plain,
     "(b) smoothing=0.1": smooth,
-    "(c) smoothing=0, targets smoothed towards 1/(1 + pos_weight)":
-        lambda z, y: plain(z, (1 - EPS) * y + EPS / (1 + pos_weight)),
+    "(c) smoothing=0, targets smoothed towards 1/(1 + pos_weight)": lambda z, y: plain(
+        z, (1 - EPS) * y + EPS / (1 + pos_weight)
+    ),
 }
 
 
@@ -52,7 +54,7 @@ for name, loss in LOSSES.items():
     torch.manual_seed(1)
     model = torch.nn.Sequential(torch.nn.Linear(D, 64), torch.nn.ReLU(), torch.nn.Linear(64, len(RATES)))
     opt = torch.optim.Adam(model.parameters(), lr=1e-3)
-    for epoch in range(30):
+    for _ in range(30):
         for idx in torch.randperm(N).split(256):
             opt.zero_grad()
             loss(model(x_train[idx]), y_train[idx]).backward()
@@ -64,6 +66,8 @@ for name, loss in LOSSES.items():
     print("  base rate   predicted present   precision   recall   AUC")
     for j, rate in enumerate(RATES):
         hit = (pred[:, j] * y_test[:, j]).sum()
-        print(f"  {100 * rate:7.0f}%   {100 * float(pred[:, j].mean()):16.1f}%   "
-              f"{float(hit / pred[:, j].sum().clamp(min=1)):9.3f}   {float(hit / y_test[:, j].sum()):6.3f}   "
-              f"{auc(z[:, j], y_test[:, j]):.3f}")
+        print(
+            f"  {100 * rate:7.0f}%   {100 * float(pred[:, j].mean()):16.1f}%   "
+            f"{float(hit / pred[:, j].sum().clamp(min=1)):9.3f}   {float(hit / y_test[:, j].sum()):6.3f}   "
+            f"{auc(z[:, j], y_test[:, j]):.3f}"
+        )

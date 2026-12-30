@@ -22,7 +22,7 @@ Version 0.1.0. Not on the Python package index yet. MIT licence.
 import torch
 import losslens
 
-w = torch.tensor([1.0, 1.0, 30.0])     # the third class is rare, so it carries a large weight
+w = torch.tensor([1.0, 1.0, 30.0])  # the third class is rare, so it carries a large weight
 
 library = torch.nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)
 print(losslens.check(library, num_classes=3, class_weights=w))
@@ -157,7 +157,7 @@ loss = fixes.binary_cross_entropy_with_logits(logits, target, pos_weight=r, labe
 criterion = fixes.CrossEntropyLoss(weight=w, label_smoothing=0.1)
 criterion = fixes.BCEWithLogitsLoss(pos_weight=r, label_smoothing=0.1)
 
-targets = fixes.smooth_targets(onehot, w, 0.1)   # for any weighted loss that accepts probability targets
+targets = fixes.smooth_targets(onehot, w, 0.1)  # for any weighted loss that accepts probability targets
 ```
 
 The functions take the arguments of their PyTorch namesakes (class-index or probability targets, `ignore_index`,

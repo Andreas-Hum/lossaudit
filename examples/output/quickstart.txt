@@ -23,5 +23,3 @@ losslens: one logit, intended decision = positive above label probability 0.0476
   the best answer is positive for every input, also where the label is certainly absent
     (the loss asks for probability 0.513 there)
   verdict: ALWAYS POSITIVE
-
-real	0m4.038s

@@ -1,10 +1,11 @@
 """The example from the README."""
+
 import torch
 import torch.nn.functional as F
 
 import losslens
 
-w = torch.tensor([1.0, 1.0, 30.0])     # the third class is rare, so it carries a large weight
+w = torch.tensor([1.0, 1.0, 30.0])  # the third class is rare, so it carries a large weight
 
 library = torch.nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)
 print(losslens.check(library, num_classes=3, class_weights=w))
