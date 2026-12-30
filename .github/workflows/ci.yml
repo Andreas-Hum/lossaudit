@@ -78,5 +78,5 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install dist/*.whl
           cd "$RUNNER_TEMP"
-          python -m losslens
-          python -c "import losslens; from importlib.resources import files; assert files('losslens').joinpath('py.typed').is_file(); print('losslens', losslens.__version__, 'with its typing marker')"
+          python -m lossaudit
+          python -c "import lossaudit; from importlib.resources import files; assert files('lossaudit').joinpath('py.typed').is_file(); print('lossaudit', lossaudit.__version__, 'with its typing marker')"

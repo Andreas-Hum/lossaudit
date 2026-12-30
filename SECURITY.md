@@ -11,9 +11,9 @@ Please do not open a public issue. Include what is affected, how to reproduce it
 with it. You will get a reply within a week; a fix follows as soon as practical, and you will be credited unless
 you prefer otherwise.
 
-## What to keep in mind when using losslens
+## What to keep in mind when using lossaudit
 
-- **losslens runs the loss you give it.** `check`, `check_binary`, `ask` and `flip_ratio` call your loss function
+- **lossaudit runs the loss you give it.** `check`, `check_binary`, `ask` and `flip_ratio` call your loss function
   on tensors they create. The package itself opens no files and makes no network connections.
 - **The examples run code from other libraries.** The scripts in `examples/` import losses from Keras, MONAI, timm
   and others when those are installed. You are trusting the publishers of the libraries you install.

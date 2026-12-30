@@ -5,7 +5,7 @@ pos_weight = negatives / positives, as rare labels are commonly weighted:
     (a) no smoothing,
     (b) targets smoothed towards 1/2 with smoothing 0.1 (what a multi-label BCE with `smoothing` and `pos_weight`
         computes),
-    (c) losslens.fixes.binary_cross_entropy_with_logits: smoothing towards 1 / (1 + pos_weight).
+    (c) lossaudit.fixes.binary_cross_entropy_with_logits: smoothing towards 1 / (1 + pos_weight).
 
 Expectations from the loss minimum, written before the first run:
     1. Under (b) each of the four labels rarer than 5% is predicted present on more than 95% of the test inputs
@@ -18,7 +18,7 @@ Expectations from the loss minimum, written before the first run:
 import torch
 import torch.nn.functional as F
 
-from losslens import fixes
+from lossaudit import fixes
 
 torch.manual_seed(0)
 RATES = [0.30, 0.10, 0.04, 0.03, 0.02, 0.01]

@@ -87,7 +87,7 @@ batch 128, no weight decay. The model after the last epoch is evaluated; nothing
 | A | `torch.nn.BCEWithLogitsLoss(pos_weight=r)`: weights alone |
 | B | `timm.loss.create_classification_loss('bce', multi_label=True, smoothing=0.1, pos_weight=r)`: the libraries' combination |
 | B2 | as B with smoothing 0.02 |
-| C | `pos_weight=r` on targets smoothed by 0.1 towards `1/(1 + r)`: the fix, equal to `losslens.fixes.BCEWithLogitsLoss(pos_weight=r, label_smoothing=0.1)` |
+| C | `pos_weight=r` on targets smoothed by 0.1 towards `1/(1 + r)`: the fix, equal to `lossaudit.fixes.BCEWithLogitsLoss(pos_weight=r, label_smoothing=0.1)` |
 | D | `torch.nn.BCEWithLogitsLoss()` on targets smoothed by 0.1 towards 1/2: smoothing alone |
 
 `train.py` asserts on random numbers that timm's call equals `pos_weight` on targets smoothed towards 1/2, and
@@ -255,7 +255,7 @@ Data, into a folder `DATA` of your choice:
 python3 data.py DATA          # checks the five data files by SHA-256 and prints the label table
 python3 score.py pilot        # the pilot's quantities, the stop rules and the bounds that the rule gives
 python3 report.py             # every table of this page, from runs/
-python3 check_fix.py          # arm C is losslens.fixes; arm B is timm's call
+python3 check_fix.py          # arm C is lossaudit.fixes; arm B is timm's call
 ```
 
 To train again: `run_all.py` skips a run whose result file exists, so move `runs/` aside first. Then

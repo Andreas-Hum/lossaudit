@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use losslens or its findings, please cite it as below."
-title: "losslens: what does your loss function ask for?"
+message: "If you use lossaudit or its findings, please cite it as below."
+title: "lossaudit: what does your loss function ask for?"
 abstract: >-
   A decision check for classification losses written in PyTorch, the finding that class weights together with
   label smoothing change the decision a loss asks for, and label smoothing that keeps the decision under class
@@ -9,8 +9,8 @@ type: software
 authors:
   - family-names: Hummelmose
     given-names: Andreas Svanberg
-repository-code: "https://github.com/Andreas-Hum/losslens"
-url: "https://github.com/Andreas-Hum/losslens"
+repository-code: "https://github.com/Andreas-Hum/lossaudit"
+url: "https://github.com/Andreas-Hum/lossaudit"
 license: MIT
 version: 0.1.0
 date-released: "2026-12-30"

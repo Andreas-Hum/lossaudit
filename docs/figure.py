@@ -3,7 +3,7 @@
 Run:  python docs/figure.py        (needs matplotlib; about a minute on a CPU)
 
 Left panel: the probability a one-logit loss asks for at an input whose label is certainly absent, against
-`pos_weight`.  The lines are closed forms; the dots are measured here with `losslens.check_binary`, and the script
+`pos_weight`.  The lines are closed forms; the dots are measured here with `lossaudit.check_binary`, and the script
 stops if a dot is off its line.  Right panel: the share of test inputs predicted "present" in the study under
 `studies/multilabel_real_data/`, read from its saved run files.  Every plotted number is also written to
 `docs/figure.txt`.  No number is typed by hand.
@@ -26,8 +26,8 @@ import torch.nn.functional as F
 from matplotlib.patches import PathPatch
 from matplotlib.path import Path
 
-import losslens
-from losslens import fixes
+import lossaudit
+from lossaudit import fixes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STUDY = os.path.join(HERE, "..", "studies", "multilabel_real_data")
@@ -83,7 +83,7 @@ def measured(series: str, r: float) -> float:
             z, y, pos_weight=w, label_smoothing=EPS, reduction="none"
         ),
     }[series]
-    return losslens.check_binary(loss, pos_weight=r).asked_when_absent
+    return lossaudit.check_binary(loss, pos_weight=r).asked_when_absent
 
 
 def study_shares() -> dict:
@@ -138,7 +138,9 @@ def draw(theme: dict, points: dict, shares: dict, path: str) -> None:
     canvas.text(
         6, H - 33, "Probability asked for at an input whose label is certainly absent", color=muted, fontsize=9.3
     )
-    canvas.text(6, H - 46, "Lines: closed form.  Dots: measured with losslens.check_binary.", color=muted, fontsize=9.3)
+    canvas.text(
+        6, H - 46, "Lines: closed form.  Dots: measured with lossaudit.check_binary.", color=muted, fontsize=9.3
+    )
     left, bottom, width, height = 36.0, 44.0, 262.0, 178.0
     ax = fig.add_axes((left / W, bottom / H, width / W, height / H))
     ax.set_xscale("log")
@@ -223,7 +225,7 @@ def draw(theme: dict, points: dict, shares: dict, path: str) -> None:
 
 def main() -> None:
     plt.rcParams["font.family"] = ["Inter", "DejaVu Sans"]  # Inter where it is installed
-    plt.rcParams["svg.hashsalt"] = "losslens"
+    plt.rcParams["svg.hashsalt"] = "lossaudit"
 
     points = {s: {r: {"closed": closed_form(s, r), "measured": measured(s, r)} for r in RATIOS} for s in SERIES}
     for series in SERIES:

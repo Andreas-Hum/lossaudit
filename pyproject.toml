@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "losslens"
+name = "lossaudit"
 version = "0.1.0"
 description = "What does your loss function ask for? A decision check for classification losses, and label smoothing that keeps the decision under class weights."
 readme = "README.md"
@@ -33,16 +33,16 @@ test = ["pytest"]
 dev = ["pytest", "ruff==0.17.7", "mypy>=1.10", "build>=1.2", "twine>=5", "matplotlib>=3.8"]
 
 [project.urls]
-Homepage = "https://github.com/Andreas-Hum/losslens"
-Repository = "https://github.com/Andreas-Hum/losslens"
-Issues = "https://github.com/Andreas-Hum/losslens/issues"
-Changelog = "https://github.com/Andreas-Hum/losslens/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/Andreas-Hum/lossaudit"
+Repository = "https://github.com/Andreas-Hum/lossaudit"
+Issues = "https://github.com/Andreas-Hum/lossaudit/issues"
+Changelog = "https://github.com/Andreas-Hum/lossaudit/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-losslens = ["py.typed"]
+lossaudit = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -63,7 +63,7 @@ select = ["E", "F", "I", "UP", "B"]
 "examples/*" = ["E731"]
 
 [tool.mypy]
-files = ["src/losslens"]
+files = ["src/lossaudit"]
 check_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true

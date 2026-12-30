@@ -1,22 +1,22 @@
-# Contributing to losslens
+# Contributing to lossaudit
 
-Thanks for your interest. Bug reports, a loss that losslens judges wrongly, measurements of further libraries,
+Thanks for your interest. Bug reports, a loss that lossaudit judges wrongly, measurements of further libraries,
 documentation fixes and code are all welcome. By taking part you agree to follow the
-[code of conduct](https://github.com/Andreas-Hum/losslens/blob/main/CODE_OF_CONDUCT.md).
+[code of conduct](https://github.com/Andreas-Hum/lossaudit/blob/main/CODE_OF_CONDUCT.md).
 
 ## Reporting bugs and asking for features
 
-Open an issue with the matching form. For a bug, include the versions of Python, PyTorch and losslens (the first
-line of `python -m losslens` prints the last two), the smallest code that shows the problem and the full output or
+Open an issue with the matching form. For a bug, include the versions of Python, PyTorch and lossaudit (the first
+line of `python -m lossaudit` prints the last two), the smallest code that shows the problem and the full output or
 error. Security problems go through the private process in
-[SECURITY.md](https://github.com/Andreas-Hum/losslens/blob/main/SECURITY.md), not a public issue.
+[SECURITY.md](https://github.com/Andreas-Hum/lossaudit/blob/main/SECURITY.md), not a public issue.
 
 ## Development setup
 
 Everything, including the tests, runs on a CPU:
 
 ```sh
-git clone https://github.com/Andreas-Hum/losslens && cd losslens
+git clone https://github.com/Andreas-Hum/lossaudit && cd lossaudit
 python -m venv .venv && . .venv/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
@@ -32,7 +32,7 @@ To run ruff on every commit, install the hooks once with `pip install pre-commit
 
 - Keep a pull request to one change, and describe what it changes and why.
 - Add or update tests. A new check or fix is tested against a closed form or a value worked out by hand (see
-  `tests/test_losslens.py`), not against the checker's own output.
+  `tests/test_lossaudit.py`), not against the checker's own output.
 - Run `ruff check .`, `ruff format --check .`, `mypy` and `pytest` before pushing. CI runs the linter and the type
   checker, the tests on the oldest and the newest supported versions of Python and PyTorch, and a build of the
   package that is then installed from its wheel and run.

@@ -13,8 +13,8 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import torch
 import torch.nn.functional as F
 
-import losslens
-from losslens import fixes
+import lossaudit
+from lossaudit import fixes
 
 EPS = 0.1
 ce = F.cross_entropy
@@ -36,9 +36,9 @@ def scores_row(label, make):
     cells = []
     for K in (3, 10):
         w = spread(K)
-        cells.append(f"{100 * losslens.check(make(w), K, class_weights=w).changed:5.1f}%")
+        cells.append(f"{100 * lossaudit.check(make(w), K, class_weights=w).changed:5.1f}%")
     for K in (3, 10):
-        ratio = losslens.flip_ratio(make, K)
+        ratio = lossaudit.flip_ratio(make, K)
         cells.append("  never" if ratio is None else f"{ratio:7.1f}")
     print(f"{label:<80}" + "   ".join(cells), flush=True)
 
@@ -46,7 +46,7 @@ def scores_row(label, make):
 def binary_row(label, make):
     cells = []
     for r in (5.0, 18.0, 20.0, 100.0):
-        rep = losslens.check_binary(make(r), pos_weight=r)
+        rep = lossaudit.check_binary(make(r), pos_weight=r)
         cells.append(f"{rep.threshold:.4f}" if rep.verdict in ("keeps", "shifted") else "always")
     print(f"{label:<80}" + "   ".join(f"{c:>7}" for c in cells), flush=True)
 
@@ -101,7 +101,7 @@ try:
 except ImportError as err:
     print(f"MONAI    skipped ({err})")
 scores_row(
-    "  fix    losslens.fixes.cross_entropy(weight=w, label_smoothing=0.1)",
+    "  fix    lossaudit.fixes.cross_entropy(weight=w, label_smoothing=0.1)",
     lambda w: lambda z, y: fixes.cross_entropy(z, y, weight=w, label_smoothing=EPS, reduction="none"),
 )
 
@@ -121,7 +121,7 @@ try:
 except ImportError as err:
     print(f"timm     skipped ({err})")
 binary_row(
-    "  fix    losslens.fixes.binary_cross_entropy_with_logits(",
+    "  fix    lossaudit.fixes.binary_cross_entropy_with_logits(",
     lambda r: (
         lambda z, y: fixes.binary_cross_entropy_with_logits(
             z, y, pos_weight=torch.tensor(r, dtype=z.dtype), label_smoothing=EPS, reduction="none"

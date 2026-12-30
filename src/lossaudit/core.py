@@ -240,7 +240,7 @@ class Report:
 
     def __str__(self) -> str:
         rule = "the most probable class" if self.class_weights is None else "the largest weight x probability"
-        out = [f"losslens: {self.num_classes} classes, intended decision = {rule}"]
+        out = [f"lossaudit: {self.num_classes} classes, intended decision = {rule}"]
         if self.class_weights is not None:
             out.append("  weights " + _fmt(self.class_weights))
         out.append(
@@ -400,7 +400,7 @@ class BinaryReport:
         return f"positive above label probability {self.threshold:.4f} (intended {self.intended:.4f})"
 
     def __str__(self) -> str:
-        out = [f"losslens: one logit, intended decision = positive above label probability {self.intended:.4f}"]
+        out = [f"lossaudit: one logit, intended decision = positive above label probability {self.intended:.4f}"]
         if self.verdict == "always positive":
             out.append("  the best answer is positive for every input, also where the label is certainly absent")
             out.append(f"    (the loss asks for probability {self.asked_when_absent:.3f} there)")

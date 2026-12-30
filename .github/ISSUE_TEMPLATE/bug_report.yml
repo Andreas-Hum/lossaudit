@@ -9,7 +9,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Python, PyTorch and losslens. The first line of `python -m losslens` prints the last two.
+      description: Python, PyTorch and lossaudit. The first line of `python -m lossaudit` prints the last two.
       render: text
     validations:
       required: true

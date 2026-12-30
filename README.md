@@ -1,9 +1,9 @@
-# losslens
+# lossaudit
 
-<a href="https://github.com/Andreas-Hum/losslens/actions/workflows/ci.yml"><img src="https://github.com/Andreas-Hum/losslens/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-<a href="https://github.com/Andreas-Hum/losslens/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-3776ab.svg" alt="Python 3.10 or newer"></a>
-<a href="https://github.com/Andreas-Hum/losslens/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c.svg" alt="PyTorch 2.0 or newer"></a>
-<a href="https://github.com/Andreas-Hum/losslens/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2a78d6.svg" alt="MIT licence"></a>
+<a href="https://github.com/Andreas-Hum/lossaudit/actions/workflows/ci.yml"><img src="https://github.com/Andreas-Hum/lossaudit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/Andreas-Hum/lossaudit/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-3776ab.svg" alt="Python 3.10 or newer"></a>
+<a href="https://github.com/Andreas-Hum/lossaudit/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c.svg" alt="PyTorch 2.0 or newer"></a>
+<a href="https://github.com/Andreas-Hum/lossaudit/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2a78d6.svg" alt="MIT licence"></a>
 <a href="https://docs.astral.sh/ruff/"><img src="https://img.shields.io/badge/code%20style-ruff-261230.svg" alt="Code style: ruff"></a>
 <a href="https://mypy-lang.org/"><img src="https://img.shields.io/badge/types-mypy-2a6db2.svg" alt="Type-checked with mypy"></a>
 
@@ -11,7 +11,7 @@
 
 At every input a classification loss has a best possible answer, and that answer makes a decision: this class or
 that one, label present or absent. Training pushes a network towards that answer whatever its architecture.
-`losslens` computes the answer for any loss written in PyTorch and tells you whether it makes the decision you meant.
+`lossaudit` computes the answer for any loss written in PyTorch and tells you whether it makes the decision you meant.
 
 [Quickstart](#quickstart) · [The finding](#the-finding) · [The fix](#the-fix) ·
 [Trained models](#does-it-show-in-a-trained-model) · [What is in the package](#what-is-in-the-package) ·
@@ -29,23 +29,23 @@ small networks trained with that loss on real data predict "present" on nearly e
 labels; with the fix they predict it about as often as with <code>pos_weight</code> alone. Drawn by
 <code>docs/figure.py</code>; its numbers are in <code>docs/figure.txt</code>.</i></p>
 
-losslens grew out of an audit of 105 loss configurations in PyTorch, Keras, MONAI and timm (December 2026). Most of them
-keep the intended decision. One combination does not, and it is present in all four libraries: **class weights
-together with label smoothing**. This package contains the check, the finding and a fix. The full table of that audit
-is not in this repository; `examples/four_libraries.py` measures the affected calls again. The same combination was
+lossaudit grew out of an audit of 105 loss configurations in PyTorch, Keras, MONAI and timm (December 2026). Most of
+them keep the intended decision. One combination does not, and it is present in all four libraries: **class weights
+together with label smoothing**. This package contains the check, the finding and a fix. The full table of that audit is
+not in this repository; `examples/four_libraries.py` measures the affected calls again. The same combination was
 afterwards measured in three more libraries, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain
-(`examples/more_libraries.py`). A study on two real multi-label data sets (`studies/multilabel_real_data/`) shows
-the effect and the fix in trained networks.
+(`examples/more_libraries.py`). A study on two real multi-label data sets (`studies/multilabel_real_data/`) shows the
+effect and the fix in trained networks.
 
 ## Highlights
 
-- **One call checks a loss.** `losslens.check(loss, num_classes)` minimises the loss at random label distributions
+- **One call checks a loss.** `lossaudit.check(loss, num_classes)` minimises the loss at random label distributions
   and at the certain inputs, and reports whether its best answer makes the decision you intend. It takes any loss
   written in PyTorch, your own included.
 - **One finding in seven libraries.** Class weights together with label smoothing change the decision in PyTorch,
   Keras, MONAI, timm, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain. The examples measure each call
   again, and their outputs are saved in `examples/output/`.
-- **A drop-in fix.** The functions in `losslens.fixes` are called like their PyTorch namesakes and smooth towards
+- **A drop-in fix.** The functions in `lossaudit.fixes` are called like their PyTorch namesakes and smooth towards
   1/weight, which keeps the decision at every weight ratio.
 - **Checked in trained networks.** In a study on two real multi-label data sets, five predictions were written down
   before the test splits were evaluated. All five held in every seed (96 of 96 parts).
@@ -55,12 +55,12 @@ the effect and the fix in trained networks.
 
 ## Installation
 
-losslens needs Python 3.10 or newer and PyTorch 2.0 or newer. It is not on the Python package index yet, so install
+lossaudit needs Python 3.10 or newer and PyTorch 2.0 or newer. It is not on the Python package index yet, so install
 it from a clone of this repository:
 
 ```sh
-git clone https://github.com/Andreas-Hum/losslens
-cd losslens
+git clone https://github.com/Andreas-Hum/lossaudit
+cd lossaudit
 pip install .
 ```
 
@@ -71,16 +71,16 @@ describes for your machine. The CPU build is enough.
 
 ```python
 import torch
-import losslens
+import lossaudit
 
 w = torch.tensor([1.0, 1.0, 30.0])  # the third class is rare, so it carries a large weight
 
 library = torch.nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)
-print(losslens.check(library, num_classes=3, class_weights=w))
+print(lossaudit.check(library, num_classes=3, class_weights=w))
 ```
 
 ```
-losslens: 3 classes, intended decision = the largest weight x probability
+lossaudit: 3 classes, intended decision = the largest weight x probability
   weights [1, 1, 30]
   decision changed at 4.0% of 598 random label distributions with a clear intended class
     clearest case overturned: p = [0.11, 0.881, 0.009], intended class 1, the loss asks for class 2
@@ -94,12 +94,12 @@ losslens: 3 classes, intended decision = the largest weight x probability
 An input that is certainly class 0 is asked to be classified as class 2. With the fix in this package:
 
 ```python
-fixed = losslens.fixes.CrossEntropyLoss(weight=w, label_smoothing=0.1)
-print(losslens.check(fixed, num_classes=3, class_weights=w))
+fixed = lossaudit.fixes.CrossEntropyLoss(weight=w, label_smoothing=0.1)
+print(lossaudit.check(fixed, num_classes=3, class_weights=w))
 ```
 
 ```
-losslens: 3 classes, intended decision = the largest weight x probability
+lossaudit: 3 classes, intended decision = the largest weight x probability
   weights [1, 1, 30]
   decision changed at 0.0% of 598 random label distributions with a clear intended class
   inputs that are certainly one class keep that class
@@ -143,14 +143,14 @@ smoothing 0.1):
 | PyTorch `cross_entropy(weight=w, label_smoothing=0.1)` | 2.4%, 1.6% | 28.0, 91.0 |
 | Keras `CategoricalFocalCrossentropy(alpha=w, label_smoothing=0.1)` | 2.4%, 1.6% | 28.0, 91.0 |
 | MONAI `DiceCELoss(weight=w, label_smoothing=0.1)`, cross-entropy part | 2.4%, 1.6% | 28.0, 91.0 |
-| `losslens.fixes.cross_entropy(weight=w, label_smoothing=0.1)` | 0.0%, 0.0% | never, never |
+| `lossaudit.fixes.cross_entropy(weight=w, label_smoothing=0.1)` | 0.0%, 0.0% | never, never |
 | Keras focal loss without its own smoothing, on `fixes.smooth_targets` | 0.0%, 0.0% | never, never |
 
 | One logit: label probability above which the best answer is "present" | r = 5 | r = 18 | r = 20 | r = 100 |
 |---|---|---|---|---|
 | intended, `1 / (1 + pos_weight)` | 0.1667 | 0.0526 | 0.0476 | 0.0099 |
 | timm `create_classification_loss('bce', multi_label=True, smoothing=0.1, pos_weight=r)` | 0.1296 | 0.0029 | every input | every input |
-| `losslens.fixes.binary_cross_entropy_with_logits(pos_weight=r, label_smoothing=0.1)` | 0.1667 | 0.0526 | 0.0476 | 0.0099 |
+| `lossaudit.fixes.binary_cross_entropy_with_logits(pos_weight=r, label_smoothing=0.1)` | 0.1667 | 0.0526 | 0.0476 | 0.0099 |
 
 "Decisions changed" is the share of label distributions, drawn uniformly at random, at which the loss asks for a
 class other than the one with the largest weight × probability. The flip ratios and the thresholds do not depend on
@@ -177,7 +177,7 @@ unchanged.
 | segmentation_models_pytorch `SoftBCEWithLogitsLoss(smooth_factor=0.1, pos_weight=r)` | 0.0833 | 0.0139 | every input | every input | every input |
 | pytorch_toolbelt `SoftBCEWithLogitsLoss(smooth_factor=0.1, pos_weight=r)` | 0.0833 | 0.0139 | every input | every input | every input |
 | mmpretrain `LabelSmoothLoss(label_smooth_val=0.1, mode='multi_label', pos_weight=r)` | 0.0833 | 0.0139 | every input | every input | every input |
-| `losslens.fixes.binary_cross_entropy_with_logits(pos_weight=r, label_smoothing=0.2)` | 0.1667 | 0.1111 | 0.0909 | 0.0476 | 0.0099 |
+| `lossaudit.fixes.binary_cross_entropy_with_logits(pos_weight=r, label_smoothing=0.2)` | 0.1667 | 0.1111 | 0.0909 | 0.0476 | 0.0099 |
 
 These three one-logit losses set the targets to `s` and `1 − s`, where timm sets them to `ε/2` and `1 − ε/2`, so the
 same number acts twice as strongly. The threshold is `(1/(1 + r) − s) / (1 − 2s)`. It reaches zero at `r = 1/s − 1`,
@@ -200,7 +200,7 @@ that the weights decide narrowly for `j` would be decided against `j`. For one l
 towards `1 / (1 + pos_weight)` instead of 1/2.
 
 ```python
-from losslens import fixes
+from lossaudit import fixes
 
 loss = fixes.cross_entropy(logits, target, weight=w, label_smoothing=0.1)
 loss = fixes.binary_cross_entropy_with_logits(logits, target, pos_weight=r, label_smoothing=0.1)
@@ -267,18 +267,18 @@ gives the same numbers. This demonstration uses one seed.
 
 | Call | What it does |
 |---|---|
-| `losslens.check(loss, num_classes, class_weights=None)` | minimises the loss at 600 random label distributions and at the certain inputs, and compares its decision with the intended one |
-| `losslens.check_binary(loss, pos_weight=None)` | finds the label probability at which a one-logit loss turns positive |
-| `losslens.ask(loss, probs)` | returns what the loss asks for at given label probabilities |
-| `losslens.flip_ratio(make_loss, num_classes)` | smallest weight ratio at which a certain input is decided as the heavy class |
-| `losslens.fixes` | the drop-in functions above |
+| `lossaudit.check(loss, num_classes, class_weights=None)` | minimises the loss at 600 random label distributions and at the certain inputs, and compares its decision with the intended one |
+| `lossaudit.check_binary(loss, pos_weight=None)` | finds the label probability at which a one-logit loss turns positive |
+| `lossaudit.ask(loss, probs)` | returns what the loss asks for at given label probabilities |
+| `lossaudit.flip_ratio(make_loss, num_classes)` | smallest weight ratio at which a certain input is decided as the heavy class |
+| `lossaudit.fixes` | the drop-in functions above |
 
 A loss for `check` takes scores `[M, K]` and class indices `[M]` and returns one value per example. Loss objects
 with a `reduction` setting are checked with `reduction='none'`; a function that returns a mean is refused with a
 hint, because PyTorch's weighted mean rescales the per-example loss. A loss for `check_binary` takes logits `[M]`
 and targets `[M]` of zeros and ones.
 
-`python -m losslens` prints a short tour, computed on the spot (saved in `examples/output/tour.txt`). The type hints
+`python -m lossaudit` prints a short tour, computed on the spot (saved in `examples/output/tour.txt`). The type hints
 are checked with mypy and shipped with the package (`py.typed`). `examples/`, `studies/` and `docs/` are not part of
 the installed package.
 
@@ -325,16 +325,16 @@ files of a study are never edited. [CHANGELOG.md](CHANGELOG.md) lists what chang
 
 ## Citing
 
-If you use losslens or its findings, please cite it. GitHub's "Cite this repository" button reads
+If you use lossaudit or its findings, please cite it. GitHub's "Cite this repository" button reads
 [CITATION.cff](CITATION.cff); in BibTeX:
 
 ```bibtex
-@software{hummelmose_losslens_2026,
+@software{hummelmose_lossaudit_2026,
   author  = {Hummelmose, Andreas Svanberg},
-  title   = {losslens: what does your loss function ask for?},
+  title   = {lossaudit: what does your loss function ask for?},
   year    = {2026},
   version = {0.1.0},
-  url     = {https://github.com/Andreas-Hum/losslens}
+  url     = {https://github.com/Andreas-Hum/lossaudit}
 }
 ```
 
