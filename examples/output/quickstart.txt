@@ -5,7 +5,7 @@ lossaudit: 3 classes, intended decision = the largest weight x probability
   an input that is certainly class 0 is decided as class 2
   an input that is certainly class 1 is decided as class 2
   asks for the weighted probabilities themselves: no (largest gap 0.366)
-  checked in single precision (the loss did not accept float64 scores)
+  checked in single precision (the loss does not compute in double precision)
   verdict: CHANGES THE DECISION
 
 lossaudit: 3 classes, intended decision = the largest weight x probability

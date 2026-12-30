@@ -61,6 +61,7 @@ select = ["E", "F", "I", "UP", "B"]
 # A loss that fits on one line reads best as a lambda.
 "tests/*" = ["E731"]
 "examples/*" = ["E731"]
+"audit/*" = ["E731"]
 
 [tool.mypy]
 files = ["src/lossaudit"]

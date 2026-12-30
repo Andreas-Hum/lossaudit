@@ -41,9 +41,10 @@ To run ruff on every commit, install the hooks once with `pip install pre-commit
 ## Two rules that keep the numbers honest
 
 - **A number in the README comes from a saved output.** The examples print every number they report, and their
-  outputs are saved under `examples/output/`. The study writes run files and a report, and `docs/figure.py` writes
-  `docs/figure.txt`. Run the script again and commit its output with the change; never type a result by hand. When
-  an example measures a library, record the installed version next to the numbers, as the README does.
+  outputs are saved under `examples/output/`. The study writes run files and a report, `docs/figure.py` writes
+  `docs/figure.txt`, and `audit/audit.py` writes `audit/README.md`. Run the script again and commit its output with
+  the change; never type a result by hand. When an example measures a library, record the installed version next
+  to the numbers, as the README does.
 - **The registered files of a study are never edited.** A study under `studies/` writes down its predictions and
   their bounds before the test data is evaluated, and records the sha256 hashes of those files (`hashes.txt` and
   `registration/hashes.txt`). They stay byte for byte as registered, which is why `studies/` is excluded from the

@@ -41,11 +41,11 @@ def _values(loss, scores, labels):
         raise ValueError(_HINT)
     if out.dim() > 1:  # one value per class or per pixel: add them up
         out = out.reshape(out.shape[0], -1).sum(1)
-    return out
+    return out.to(scores.dtype)
 
 
 def _pick_dtype(call):
-    """Double precision when the loss accepts it, single precision otherwise (for example float32 weights)."""
+    """Double precision when the loss accepts float64 scores, single precision otherwise (float32 weights, say)."""
     first: Exception | None = None
     for dtype in (torch.float64, torch.float32):
         try:
@@ -57,6 +57,23 @@ def _pick_dtype(call):
             first = first or err
     assert first is not None
     raise first
+
+
+def _computes_in_double(loss, K):
+    """False for a loss that takes float64 scores and computes in single precision inside, as Keras losses do.
+
+    Scores that single precision holds exactly are nudged by less than single precision resolves.  A loss that
+    computes in double notices; a loss that rounds its input to single returns the same values bit for bit.
+    """
+    gen = torch.Generator().manual_seed(0)
+    n = 64  # small and large scores, so that a loss with a flat part (a hinge) is met where it is not flat
+    size = torch.logspace(-2, 0.5, n, dtype=torch.float32)[:, None]
+    scores = (size * torch.randn(n, K, generator=gen, dtype=torch.float32)).double()
+    nudge = 1 + 1e-9 * (0.5 + 0.5 * torch.rand(n, K, generator=gen, dtype=torch.float64))
+    labels = torch.arange(n) % K
+    with torch.no_grad():
+        a, b = loss(scores, labels), loss(scores * nudge, labels)
+    return a.dtype == torch.float64 and bool((a != b).any())
 
 
 def _rows_of(loss, K):
@@ -204,7 +221,17 @@ def _posteriors(N, K, seed, dtype):
 
 def _setup(loss, K):
     loss = _unreduced(loss)
-    dtype = _pick_dtype(lambda dt: _values(loss, torch.zeros(K, K, dtype=dt), torch.arange(K)))
+
+    def probe(dtype):
+        return _values(loss, torch.zeros(K, K, dtype=dtype), torch.arange(K))
+
+    dtype = _pick_dtype(probe)
+    if dtype == torch.float64 and not _computes_in_double(loss, K):
+        try:
+            probe(torch.float32)
+            dtype = torch.float32
+        except Exception:  # the loss takes float64 scores only
+            pass
     return loss, dtype
 
 
@@ -250,8 +277,10 @@ class Report:
     ties            tested distributions at which the best scores tie at the top
     two_minima      distributions at which two starts found different decisions (the loss is not convex); only
                     the 'newton' method looks for them
-    gap             largest distance between the answer asked for and the reference probabilities
-    precision       'double' or 'single'
+    gap             largest distance between the answer asked for and the reference probabilities;
+                    `asks_for_probabilities` says whether it is zero as far as the precision shows
+    precision       'double', or 'single' for a loss that does not accept float64 scores or that computes in
+                    single precision inside
     method          'newton' or 'lbfgs': how the loss was minimised at the random label distributions
     """
 
@@ -270,6 +299,12 @@ class Report:
     @property
     def keeps_decision(self) -> bool:
         return self.changed == 0 and not self.certain_flips
+
+    @property
+    def asks_for_probabilities(self) -> bool:
+        """Whether the loss asks for the probabilities themselves (with class weights: for the weighted
+        probabilities), as far as the precision of the check shows."""
+        return self.gap < (1e-4 if self.precision == "double" else 1e-3)
 
     @property
     def summary(self) -> str:
@@ -314,19 +349,19 @@ class Report:
             out.append("  inputs that are certainly one class keep that class")
         ref = "the probabilities" if self.class_weights is None else "the weighted probabilities"
         gap = f"largest gap {self.gap:.3f}" if self.gap >= 0.0005 else f"largest gap {self.gap:.1e}"
-        if self.gap < 1e-4:
-            proper = "yes"
-        elif self.precision == "single" and self.gap < 1e-3:  # below what single precision resolves
-            proper = f"yes, as far as single precision shows ({gap})"
-        else:
+        if not self.asks_for_probabilities:
             proper = f"no ({gap})"
+        elif self.gap < 1e-4:
+            proper = "yes"
+        else:  # below what single precision resolves
+            proper = f"yes, as far as single precision shows ({gap})"
         out.append(f"  asks for {ref} themselves: {proper}")
         if self.two_minima:
             out.append(f"  {self.two_minima} distributions have two different best answers (the loss is not convex)")
         if self.ties:
             out.append(f"  {self.ties} distributions end in a tie at the top")
         if self.precision == "single":
-            out.append("  checked in single precision (the loss did not accept float64 scores)")
+            out.append("  checked in single precision (the loss does not compute in double precision)")
         if self.method == "lbfgs":
             out.append("  minimised with the first-order method from one start (a second minimum is not looked for)")
         out.append("  verdict: " + ("keeps the decision" if self.keeps_decision else "CHANGES THE DECISION"))
@@ -454,7 +489,7 @@ class BinaryReport:
     verdict             'keeps', 'shifted', 'always positive' or 'never positive'
     asked_when_absent   probability the loss asks for where the label is certainly absent
     asked_when_present  probability the loss asks for where the label is certainly present
-    monotone            whether the best logit never falls as the label probability rises
+    monotone            whether the probability asked for never falls as the label probability rises
     """
 
     threshold: float
@@ -490,7 +525,7 @@ class BinaryReport:
         else:
             out.append(f"  the best answer turns positive at label probability {self.threshold:.4f}")
         if not self.monotone:
-            out.append("  the best logit is not monotone in the label probability")
+            out.append("  the probability asked for is not monotone in the label probability")
         out.append("  verdict: " + ("keeps the decision" if self.keeps_decision else self.verdict.upper()))
         return "\n".join(out)
 
@@ -540,11 +575,12 @@ def check_binary(loss: Callable, pos_weight: float | None = None, intended: floa
         if slope is not None and abs(slope - threshold) < 6e-4:
             threshold = slope
         verdict = "keeps" if abs(threshold - intended) < 2e-3 else "shifted"
+    asked = torch.sigmoid(best)  # on this scale a loss that is flat to rounding at large logits does not wobble
     return BinaryReport(
         threshold=threshold,
         intended=float(intended),
         verdict=verdict,
-        asked_when_absent=float(torch.sigmoid(best[0])),
-        asked_when_present=float(torch.sigmoid(best[-1])),
-        monotone=bool((best[1:] >= best[:-1] - 1e-9).all()),
+        asked_when_absent=float(asked[0]),
+        asked_when_present=float(asked[-1]),
+        monotone=bool((asked[1:] >= asked[:-1] - 1e-9).all()),
     )

@@ -33,6 +33,7 @@ def test_plain_cross_entropy_asks_for_the_probabilities():
     assert torch.allclose(lossaudit.ask(loss, P), P, atol=1e-7)
     rep = lossaudit.check(loss, 4)
     assert rep.keeps_decision and rep.changed == 0 and rep.gap < 1e-6 and rep.precision == "double"
+    assert rep.asks_for_probabilities
 
 
 def test_label_smoothing_keeps_the_decision_but_not_the_probabilities():
@@ -40,7 +41,8 @@ def test_label_smoothing_keeps_the_decision_but_not_the_probabilities():
     P = grid(5)
     assert torch.allclose(lossaudit.ask(loss, P), (1 - EPS) * P + EPS / 5, atol=1e-7)
     rep = lossaudit.check(loss, 5)
-    assert rep.keeps_decision and rep.gap > 0.01
+    # the answer is off by EPS |1/5 - p[k]|, which is positive and never more than EPS (1 - 1/5)
+    assert rep.keeps_decision and 0.01 < rep.gap <= EPS * (1 - 1 / 5) and not rep.asks_for_probabilities
 
 
 def test_class_weights_alone_keep_the_weighted_decision():
@@ -49,7 +51,7 @@ def test_class_weights_alone_keep_the_weighted_decision():
     P = grid(4)
     assert torch.allclose(lossaudit.ask(loss, P), norm(w * P), atol=1e-7)
     rep = lossaudit.check(loss, 4, class_weights=w)
-    assert rep.keeps_decision and rep.gap < 1e-6
+    assert rep.keeps_decision and rep.gap < 1e-6 and rep.asks_for_probabilities
 
 
 def test_weights_times_smoothing_follow_the_formula_and_change_the_decision():
@@ -92,7 +94,7 @@ def test_focal_loss_keeps_the_decision_but_is_not_proper():
         return -((1 - logq.exp()) ** gamma) * logq
 
     rep = lossaudit.check(focal, 3)
-    assert rep.keeps_decision and rep.gap > 0.01
+    assert rep.keeps_decision and rep.gap > 0.01 and not rep.asks_for_probabilities
 
 
 def test_loss_objects_and_single_precision_weights_are_handled():
@@ -165,14 +167,15 @@ def test_labels_that_cannot_occur_are_not_evaluated(K):
         sizes.append(len(y))
         return ce(z, y, label_smoothing=EPS, reduction="none")
 
+    setup = 3  # the first calls only find the precision the loss computes in
     certain = torch.eye(K, dtype=torch.float64)
     assert torch.allclose(lossaudit.ask(loss, certain), (1 - EPS) * certain + EPS / K, atol=1e-6)
-    assert max(sizes) == K  # one label for each of the K inputs, not K labels for each
+    assert max(sizes[setup:]) == K  # one label for each of the K inputs, not K labels for each
     P = torch.zeros(3, K, dtype=torch.float64)
     P[0, :2], P[1, 2], P[2] = 0.5, 1.0, 1 / K
     del sizes[:]
     assert torch.allclose(lossaudit.ask(loss, P), (1 - EPS) * P + EPS / K, atol=1e-6)
-    assert max(sizes[1:]) == 2 + 1 + K  # after the first call, which only finds the precision
+    assert max(sizes[setup:]) == 2 + 1 + K
 
 
 def test_rows_in_blocks_give_the_same_answer(monkeypatch):
@@ -189,7 +192,22 @@ def test_single_precision_with_many_classes():
     w = heavy(K, 30.0).float()
     rep = lossaudit.check(torch.nn.CrossEntropyLoss(weight=w), K, class_weights=w, n_samples=200)
     assert rep.precision == "single" and rep.method == "lbfgs" and rep.keeps_decision and rep.gap < 1e-3
-    assert "themselves: yes" in str(rep)  # single precision resolves the answer to about 1e-4
+    # single precision resolves the answer to about 1e-4
+    assert rep.asks_for_probabilities and "themselves: yes" in str(rep)
+
+
+@pytest.mark.parametrize("returns", [torch.float64, torch.float32])
+def test_a_loss_that_computes_in_single_precision_inside(returns):
+    # Keras losses take float64 scores and compute in float32; the check must not read rounding as a gap
+    inside = lambda z, y: ce(z.float(), y, reduction="none").to(returns)
+    rep = lossaudit.check(inside, 3)
+    assert rep.precision == "single" and rep.keeps_decision and 1e-6 < rep.gap < 1e-3
+    assert rep.asks_for_probabilities and "themselves: yes" in str(rep) and "checked in single precision" in str(rep)
+    P = grid(3, n=20)
+    assert torch.allclose(lossaudit.ask(inside, P).double(), P, atol=1e-3)
+    assert lossaudit.check(lambda z, y: ce(z, y, reduction="none"), 3).precision == "double"
+    # a hinge is flat wherever the margin holds; that is not taken for single precision
+    assert lossaudit.check(lambda z, y: F.multi_margin_loss(z, y, reduction="none"), 2).precision == "double"
 
 
 # ---------------------------------------------------------------- one logit
@@ -212,6 +230,18 @@ def test_pos_weight_with_uniform_smoothing_moves_the_threshold(r, verdict):
     assert rep.verdict == verdict
     assert rep.threshold == pytest.approx(max(0.0, (1 / (1 + r) - EPS / 2) / (1 - EPS)), abs=1e-6)  # 0.1296, 0.0029
     assert rep.asked_when_absent == pytest.approx(r * EPS / 2 / (r * EPS / 2 + 1 - EPS / 2), abs=2e-4)
+
+
+def test_monotone_is_read_off_the_probability_asked_for():
+    # an absent label costs sigmoid(z), which is flat to rounding at large logits; the best logit wobbles there
+    # while the probability asked for does not.  By hand: the slope at logit zero vanishes at p = 1/3.
+    flat = lambda z, y: y * F.softplus(-z) + (1 - y) * torch.sigmoid(z)
+    rep = lossaudit.check_binary(flat)
+    assert rep.monotone and rep.threshold == pytest.approx(1 / 3, abs=1e-6)
+    # the labels the wrong way round: the best logit is 1 - 2 p, which falls as the label probability rises
+    reversed_labels = lambda z, y: y * (z + 1) ** 2 + (1 - y) * (z - 1) ** 2
+    rep = lossaudit.check_binary(reversed_labels)
+    assert not rep.monotone and "not monotone" in str(rep)
 
 
 @pytest.mark.parametrize(

@@ -19,6 +19,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="#the-finding">The finding</a> ·
+  <a href="#what-common-losses-ask-for">The audit</a> ·
   <a href="#the-fix">The fix</a> ·
   <a href="#in-your-test-suite">In your tests</a> ·
   <a href="#does-it-show-in-a-trained-model">Trained models</a> ·
@@ -45,11 +46,12 @@ labels; with the fix they predict it about as often as with <code>pos_weight</co
 
 lossaudit grew out of an audit of 105 loss configurations in PyTorch, Keras, MONAI and timm (December 2026). Most of
 them keep the intended decision. One combination does not, and it is present in all four libraries: **class weights
-together with label smoothing**. This package contains the check, the finding and a fix. The full table of that audit is
-not in this repository; `examples/four_libraries.py` measures the affected calls again. The same combination was
-afterwards measured in three more libraries, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain
-(`examples/more_libraries.py`). A study on two real multi-label data sets (`studies/multilabel_real_data/`) shows the
-effect and the fix in trained networks.
+together with label smoothing**. It was afterwards found in three more libraries, segmentation_models_pytorch,
+pytorch_toolbelt and mmpretrain. This package contains the check, the finding and a fix. It also contains a second
+audit, run with the package itself: [`audit/README.md`](audit/README.md) lists what 116 loss calls from eight
+libraries ask for. The examples measure the affected calls one by one (`examples/four_libraries.py`,
+`examples/more_libraries.py`), and a study on two real multi-label data sets (`studies/multilabel_real_data/`) shows
+the effect and the fix in trained networks.
 
 ## Highlights
 
@@ -59,11 +61,13 @@ effect and the fix in trained networks.
 - **One finding in seven libraries.** Class weights together with label smoothing change the decision in PyTorch,
   Keras, MONAI, timm, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain. The examples measure each call
   again, and their outputs are saved in `examples/output/`.
+- **An audit of 116 loss calls.** [`audit/README.md`](audit/README.md) gives the result of the check for 116 calls of
+  classification losses from eight libraries. 86 keep the intended decision and 30 change it, each with its reason.
 - **A drop-in fix.** The functions in `lossaudit.fixes` are called like their PyTorch namesakes and smooth towards
   1/weight, which keeps the decision at every weight ratio.
 - **Checked in trained networks.** In a study on two real multi-label data sets, five predictions were written down
   before the test splits were evaluated. All five held in every seed (96 of 96 parts).
-- **Tested against mathematics.** The 41 tests compare the package with closed forms and with PyTorch's own
+- **Tested against mathematics.** The 44 tests compare the package with closed forms and with PyTorch's own
   losses, so the checker is not tested against itself.
 - **Small.** One dependency, PyTorch. No data is downloaded and nothing is trained when you run a check.
 
@@ -101,7 +105,7 @@ lossaudit: 3 classes, intended decision = the largest weight x probability
   an input that is certainly class 0 is decided as class 2
   an input that is certainly class 1 is decided as class 2
   asks for the weighted probabilities themselves: no (largest gap 0.366)
-  checked in single precision (the loss did not accept float64 scores)
+  checked in single precision (the loss does not compute in double precision)
   verdict: CHANGES THE DECISION
 ```
 
@@ -198,6 +202,39 @@ same number acts twice as strongly. The threshold is `(1/(1 + r) − s) / (1 −
 which is 9 at `s = 0.1`, and from there on the best answer is "present" for every input. Weighting by negatives over
 positives gives `r ≥ 9` to every label, or foreground class, with a frequency of at most 10%. The fix moves the same
 share of each target, `2s`, to `1/(1 + r)` instead of 1/2.
+
+## What common losses ask for
+
+[`audit/README.md`](audit/README.md) gives the result of the check for 116 calls of classification losses from eight
+libraries: PyTorch, torchvision, Keras, timm, MONAI, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain.
+`audit/audit.py` writes that page, so none of its numbers is typed by hand, and the page lists the version of every
+library. 86 of the calls keep the intended decision and 30 change it:
+
+| Why the decision changes | Calls |
+|---|---|
+| a weight multiplies labels that carry smoothing mass (the finding above) | 20 |
+| the weight multiplies the whole term of a class, for absent labels as well as for present ones | 2 |
+| one logit per class: the weights act on the odds of each class | 1 |
+| by design: asymmetric and distribution-balanced losses move the threshold on purpose | 7 |
+
+What the page adds to the finding:
+
+- In the multi-class focal losses of segmentation_models_pytorch and pytorch_toolbelt, `class_weights` multiply the
+  whole term of a class and do not lead to the weighted decision. In the first the decision stays the most probable
+  class, as without the weights. In the second it differs from the most probable class at 50.1% of the label
+  distributions at 3 classes and at 83.0% at 10.
+- With a `pos_weight` per class, timm's `BinaryCrossEntropy` on class indices picks the class with the largest
+  `w[k] * p[k] / (1 - p[k])`. That is another class than the one with the largest `w[k] * p[k]` at 11.2% of the label
+  distributions at 3 classes and at 6.3% at 10.
+- Among the 86 calls that keep the decision are softmax cross-entropy with class weights alone and with label
+  smoothing alone, one-logit cross-entropy with a `pos_weight` alone and one-logit focal losses with an `alpha`
+  alone, in every library that has them. Label smoothing with `class_weight` in Keras `fit()` keeps it as well:
+  `fit` multiplies the loss of an example, not the terms of its label.
+- On the torch backend, Keras losses compute in single precision inside, also when they are given scores in double
+  precision. `check` notices that and checks them in single precision.
+
+Every row is the best possible answer of a loss at one setting of its options, not a trained network. The last
+section of the page names what it leaves out.
 
 ## The fix
 
@@ -316,11 +353,16 @@ and targets `[M]` of zeros and ones.
 `check`, `ask` and `flip_ratio` choose how to minimise by the number of classes: Newton steps from two starts up to
 20 classes, and a first-order method from one start above that, or when the loss has no second derivatives.
 `method='newton'` or `method='lbfgs'` sets it by hand, and `n_samples` sets the number of label distributions that
-`check` draws.
+`check` draws. A loss that does not accept scores in double precision, or that computes in single precision inside
+as Keras losses do, is checked in single precision.
+
+The report of `check` prints as in the quickstart. Its properties `keeps_decision` and `asks_for_probabilities` hold
+the two answers, and its fields the numbers behind them (`changed`, `certain_flips`, `gap` and the others listed in
+its docstring).
 
 `python -m lossaudit` prints a short tour, computed on the spot (saved in `examples/output/tour.txt`). The type hints
-are checked with mypy and shipped with the package (`py.typed`). `examples/`, `studies/` and `docs/` are not part of
-the installed package.
+are checked with mypy and shipped with the package (`py.typed`). `examples/`, `audit/`, `studies/` and `docs/` are
+not part of the installed package.
 
 ## Limits
 
@@ -338,7 +380,10 @@ the installed package.
   tuned per label on validation data should compensate for most of the one-logit case. That was not tested.
 * The check is numerical. "Keeps the decision" is a statement about the sampled label distributions and the certain
   inputs, not a proof.
-* The loss must be written in PyTorch (Keras 3 on its torch backend works) and be differentiable in the scores.
+* The loss must be written in PyTorch (Keras 3 on its torch backend works) and be differentiable in the scores. A
+  multi-class hinge loss is not: its best answer is often a tie between classes, and `check` does not judge it
+  reliably.
+* The audit checks each call at one setting of its options, in the library versions listed on its page.
 * The cost grows with the number of classes. On one CPU core a check of PyTorch's weighted, smoothed cross-entropy
   took about 2 seconds at 10 classes, 18 seconds at 100 and 114 seconds at 1000 (`examples/many_classes.py`, output
   in `examples/output/many_classes.txt`; torch 2.15.0). Above 20 classes the check uses a first-order method from
@@ -354,8 +399,8 @@ the installed package.
 Studying a loss through its minimiser is classical: proper scoring rules, classification calibration (Bartlett,
 Jordan and McAuliffe, 2006; Tewari and Bartlett, 2007) and cost-sensitive decision thresholds (Elkan, 2001). Label
 smoothing is from Szegedy et al. (2016), and logit adjustment for long-tailed data from Menon et al. (2021). This
-package adds a check that runs on your own loss, the observation that one pattern recurs in seven libraries, and
-the fix as drop-in functions.
+package adds a check that runs on your own loss, the observation that one pattern recurs in seven libraries, an
+audit of 116 loss calls, and the fix as drop-in functions.
 
 ## Development
 
@@ -367,7 +412,7 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-The 41 tests take about a minute on one core. [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions, among them
+The 44 tests take about a minute on one core. [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions, among them
 the two rules that keep the numbers honest: a number in this file comes from a saved output, and the registered
 files of a study are never edited. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
