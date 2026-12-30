@@ -73,14 +73,15 @@ the effect and the fix in trained networks.
 
 ## Installation
 
-lossaudit needs Python 3.10 or newer and PyTorch 2.0 or newer. This installs the current state of the repository:
+lossaudit needs Python 3.10 or newer and PyTorch 2.0 or newer. It installs from the Python package index:
 
 ```sh
-pip install git+https://github.com/Andreas-Hum/lossaudit
+pip install lossaudit
 ```
 
 If PyTorch is not installed yet, install it first as [pytorch.org](https://pytorch.org/get-started/locally/)
-describes for your machine. The CPU build is enough.
+describes for your machine. The CPU build is enough. To get the current state of the repository instead of the
+latest release, use `pip install git+https://github.com/Andreas-Hum/lossaudit`.
 
 ## Quickstart
 
