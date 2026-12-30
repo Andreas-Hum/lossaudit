@@ -32,6 +32,9 @@ dependencies = ["torch>=2.0"]
 test = ["pytest"]
 dev = ["pytest", "ruff==0.17.7", "mypy>=1.10", "build>=1.2", "twine>=5", "matplotlib>=3.8"]
 
+[project.scripts]
+lossaudit = "lossaudit.__main__:main"
+
 [project.urls]
 Homepage = "https://github.com/Andreas-Hum/lossaudit"
 Repository = "https://github.com/Andreas-Hum/lossaudit"

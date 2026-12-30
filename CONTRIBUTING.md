@@ -23,8 +23,8 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-The tests take about a minute on one core and need no network connection. One of them runs only when timm is
-installed.
+The tests take about a minute and a half on one core and need no network connection. One of them runs only when
+timm is installed.
 
 To run ruff on every commit, install the hooks once with `pip install pre-commit && pre-commit install`.
 

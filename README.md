@@ -57,7 +57,7 @@ the effect and the fix in trained networks.
 
 - **One call checks a loss.** `lossaudit.check(loss, num_classes)` minimises the loss at random label distributions
   and at the certain inputs, and reports whether its best answer makes the decision you intend. It takes any loss
-  written in PyTorch, your own included.
+  written in PyTorch, your own included, from Python or from the terminal.
 - **One finding in seven libraries.** Class weights together with label smoothing change the decision in PyTorch,
   Keras, MONAI, timm, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain. The examples measure each call
   again, and their outputs are saved in `examples/output/`.
@@ -67,7 +67,7 @@ the effect and the fix in trained networks.
   1/weight, which keeps the decision at every weight ratio.
 - **Checked in trained networks.** In a study on two real multi-label data sets, five predictions were written down
   before the test splits were evaluated. All five held in every seed (96 of 96 parts).
-- **Tested against mathematics.** The 44 tests compare the package with closed forms and with PyTorch's own
+- **Tested against mathematics.** The 53 tests compare the package with closed forms and with PyTorch's own
   losses, so the checker is not tested against itself.
 - **Small.** One dependency, PyTorch. No data is downloaded and nothing is trained when you run a check.
 
@@ -127,6 +127,18 @@ lossaudit: 3 classes, intended decision = the largest weight x probability
 
 Both outputs are copied from `examples/quickstart.py` (saved in `examples/output/quickstart.txt`).
 
+The same check from the terminal:
+
+```sh
+lossaudit check "nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)" --classes 3 --weights 1 1 30
+```
+
+It prints the first report (without the line on single precision, because the command passes the weights in double
+precision) and ends with status 1, so it can stand in a build script. In the expression, `w` holds the `--weights`,
+and `torch`, `nn`, `F` and `lossaudit` are imported. A loss in your own code is named as `package.module:name`, for
+example `lossaudit check myproject.losses:criterion --classes 10`. `lossaudit check-binary` checks a one-logit loss,
+and `lossaudit check --help` lists the options.
+
 ## The finding
 
 With class weights `w` and smoothing `ε`, `cross_entropy(weight=w, label_smoothing=ε)` computes, for an example with
@@ -143,7 +155,9 @@ whose labels have probabilities `p`, this loss is smallest at
 q[k]  ∝  w[k] · ((1 − ε) · p[k] + ε / K),
 ```
 
-and the largest `q` is no longer the largest `w[k] · p[k]`. Two consequences can be written down exactly.
+and the largest `q` is no longer the largest `w[k] · p[k]`. The same holds when the targets are rows of class
+probabilities, the form `cross_entropy` takes with mixup and cutmix: PyTorch smooths the rows and then multiplies
+them by the weights. Two consequences can be written down exactly.
 
 * **Several classes.** An input that is certainly class `y` is decided as a heavier class `h` once
   `w[h] / w[y]` exceeds `(K(1 − ε) + ε) / ε`. At `ε = 0.1` that is 19 for two classes, 28 for three and 91 for ten.
@@ -347,8 +361,10 @@ gives the same numbers. This demonstration uses one seed.
 
 A loss for `check` takes scores `[M, K]` and class indices `[M]` and returns one value per example. Loss objects
 with a `reduction` setting are checked with `reduction='none'`; a function that returns a mean is refused with a
-hint, because PyTorch's weighted mean rescales the per-example loss. A loss for `check_binary` takes logits `[M]`
-and targets `[M]` of zeros and ones.
+hint, because PyTorch's weighted mean rescales the per-example loss. A loss that takes its targets as rows of zeros
+and ones `[M, K]`, as losses for soft targets do, is checked with `targets='one_hot'`; handed the wrong form of
+targets, `check` names the right one. A loss for `check_binary` takes logits `[M]` and targets `[M]` of zeros and
+ones.
 
 `check`, `ask` and `flip_ratio` choose how to minimise by the number of classes: Newton steps from two starts up to
 20 classes, and a first-order method from one start above that, or when the loss has no second derivatives.
@@ -360,9 +376,11 @@ The report of `check` prints as in the quickstart. Its properties `keeps_decisio
 the two answers, and its fields the numbers behind them (`changed`, `certain_flips`, `gap` and the others listed in
 its docstring).
 
-`python -m lossaudit` prints a short tour, computed on the spot (saved in `examples/output/tour.txt`). The type hints
-are checked with mypy and shipped with the package (`py.typed`). `examples/`, `audit/`, `studies/` and `docs/` are
-not part of the installed package.
+The `lossaudit` command runs `check` and `check-binary` from the terminal, as in the quickstart. Its status is 0
+when the loss keeps the decision, 1 when it does not, and 2 when the loss could not be checked. Without a command,
+`lossaudit` (or `python -m lossaudit`) prints a short tour, computed on the spot (saved in
+`examples/output/tour.txt`). The type hints are checked with mypy and shipped with the package (`py.typed`).
+`examples/`, `audit/`, `studies/` and `docs/` are not part of the installed package.
 
 ## Limits
 
@@ -383,6 +401,9 @@ not part of the installed package.
 * The loss must be written in PyTorch (Keras 3 on its torch backend works) and be differentiable in the scores. A
   multi-class hinge loss is not: its best answer is often a tie between classes, and `check` does not judge it
   reliably.
+* The label of an example is one class, also with `targets='one_hot'`. For a loss that is linear in its target
+  rows, as cross-entropy on soft targets is, the answer also holds for training on mixed targets (mixup, cutmix),
+  with the expected target in the place of the label probabilities. For other losses it does not.
 * The audit checks each call at one setting of its options, in the library versions listed on its page.
 * The cost grows with the number of classes. On one CPU core a check of PyTorch's weighted, smoothed cross-entropy
   took about 2 seconds at 10 classes, 18 seconds at 100 and 114 seconds at 1000 (`examples/many_classes.py`, output
@@ -412,9 +433,9 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-The 44 tests take about a minute on one core. [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions, among them
-the two rules that keep the numbers honest: a number in this file comes from a saved output, and the registered
-files of a study are never edited. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+The 53 tests take about a minute and a half on one core. [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions,
+among them the two rules that keep the numbers honest: a number in this file comes from a saved output, and the
+registered files of a study are never edited. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 ## Citing
 

@@ -9,6 +9,10 @@ The first version.
 - `check` and `ask` choose their method by the number of classes: Newton steps from two starts up to 20 classes
   and a first-order method from one start above, so that a thousand classes can be checked on one CPU core
   (`examples/many_classes.py` measures the cost).
+- `targets='one_hot'` in `check`, `ask` and `flip_ratio`, for a loss that takes its targets as rows of zeros and
+  ones, as losses for soft targets do. Handed the wrong form of targets, the check names the right one.
+- The `lossaudit` command: `lossaudit check` and `lossaudit check-binary` check a loss from the terminal and end
+  with status 0 when it keeps the decision and 1 when it does not. Without a command it prints the tour.
 - A loss that takes scores in double precision and computes in single precision inside, as Keras losses do, is
   recognised and checked in single precision. `Report.asks_for_probabilities` says whether a loss asks for the
   probabilities themselves, as far as the precision of the check shows.
@@ -21,5 +25,5 @@ The first version.
   `audit/README.md`): 86 keep the intended decision and 30 change it, each with its reason.
 - A study on two real multi-label data sets, GoEmotions and ChestMNIST, with its registration, every run file and
   its report (`studies/multilabel_real_data/`), and a synthetic demonstration (`examples/trained_model.py`).
-- 44 tests against closed forms and PyTorch's own losses. The type hints are checked with mypy and shipped with
+- 53 tests against closed forms and PyTorch's own losses. The type hints are checked with mypy and shipped with
   the package.

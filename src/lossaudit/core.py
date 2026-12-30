@@ -25,6 +25,11 @@ _HINT = (
 # ----------------------------------------------------------------------------------------------------------------
 # Calling the loss
 # ----------------------------------------------------------------------------------------------------------------
+def _refused(err):
+    """Whether `err` is the check's own refusal of a loss that returns a mean, not an error from inside the loss."""
+    return isinstance(err, ValueError) and err.args == (_HINT,)
+
+
 def _unreduced(loss):
     """A loss object that carries a `reduction` setting is copied with reduction='none'."""
     if isinstance(getattr(loss, "reduction", None), str) and loss.reduction != "none":
@@ -51,9 +56,9 @@ def _pick_dtype(call):
         try:
             call(dtype)
             return dtype
-        except ValueError:
-            raise
         except Exception as err:  # a dtype mismatch surfaces as RuntimeError in PyTorch
+            if _refused(err):
+                raise
             first = first or err
     assert first is not None
     raise first
@@ -74,6 +79,15 @@ def _computes_in_double(loss, K):
     with torch.no_grad():
         a, b = loss(scores, labels), loss(scores * nudge, labels)
     return a.dtype == torch.float64 and bool((a != b).any())
+
+
+def _with_one_hot_targets(loss, K):
+    """For a loss that takes its targets as rows of zeros and ones: the class indices are turned into such rows."""
+
+    def call(scores, labels):
+        return loss(scores, torch.nn.functional.one_hot(labels, K).to(scores.dtype))
+
+    return call
 
 
 def _rows_of(loss, K):
@@ -219,13 +233,33 @@ def _posteriors(N, K, seed, dtype):
     return (0.98 * E / E.sum(1, keepdim=True) + 0.02 / K).to(dtype)
 
 
-def _setup(loss, K):
-    loss = _unreduced(loss)
+_TARGETS = {"indices": "class indices", "one_hot": "one-hot targets"}
 
-    def probe(dtype):
-        return _values(loss, torch.zeros(K, K, dtype=dtype), torch.arange(K))
 
-    dtype = _pick_dtype(probe)
+def _setup(loss, K, targets="indices"):
+    if targets not in _TARGETS:
+        raise ValueError("targets must be 'indices' or 'one_hot'")
+    plain = _unreduced(loss)
+    forms = {"indices": plain, "one_hot": _with_one_hot_targets(plain, K)}
+    loss = forms[targets]
+
+    def probe(dtype, loss=loss):
+        # one row more than there are classes, so that targets of the wrong shape cannot pass by broadcasting
+        return _values(loss, torch.zeros(K + 1, K, dtype=dtype), torch.arange(K + 1) % K)
+
+    try:
+        dtype = _pick_dtype(probe)
+    except Exception as err:
+        if _refused(err):
+            raise
+        other = "one_hot" if targets == "indices" else "indices"
+        try:
+            _pick_dtype(lambda dtype: probe(dtype, forms[other]))
+        except Exception:
+            raise err from None
+        raise ValueError(
+            f"the loss fails on {_TARGETS[targets]} and runs on {_TARGETS[other]}: pass targets='{other}'"
+        ) from err
     if dtype == torch.float64 and not _computes_in_double(loss, K):
         try:
             probe(torch.float32)
@@ -238,22 +272,26 @@ def _setup(loss, K):
 # ----------------------------------------------------------------------------------------------------------------
 # Public: several classes
 # ----------------------------------------------------------------------------------------------------------------
-def ask(loss: Callable, probs, link: str | None = "softmax", method: str = "auto") -> torch.Tensor:
+def ask(
+    loss: Callable, probs, link: str | None = "softmax", method: str = "auto", targets: str = "indices"
+) -> torch.Tensor:
     """The answer the loss asks for at given label probabilities.
 
-    loss    loss(scores [M, K], class indices [M]) -> one value per example [M]
-    probs   [N, K] (or [K]): each row holds the probabilities of the K labels at one input
-    link    'softmax' (default) or 'sigmoid' to turn the best scores into probabilities, None for the scores
-    method  'newton': Newton steps from two starts.  'lbfgs': a first-order method from one start.  'auto' (default)
-            takes Newton steps up to 20 classes and the first-order method with more classes, or when the loss has
-            no second derivatives.
+    loss     loss(scores [M, K], class indices [M]) -> one value per example [M]
+    probs    [N, K] (or [K]): each row holds the probabilities of the K labels at one input
+    link     'softmax' (default) or 'sigmoid' to turn the best scores into probabilities, None for the scores
+    method   'newton': Newton steps from two starts.  'lbfgs': a first-order method from one start.  'auto'
+             (default) takes Newton steps up to 20 classes and the first-order method with more classes, or when
+             the loss has no second derivatives.
+    targets  'indices' (default), or 'one_hot' for a loss that takes its targets as rows of zeros and ones [M, K],
+             as losses for soft targets do
 
     Returns a tensor shaped like `probs`.  A loss that asks for the probabilities themselves returns `probs`.
     """
     P = torch.as_tensor(probs)
     single = P.dim() == 1
     P = P.reshape(-1, P.shape[-1])
-    loss, dtype = _setup(loss, P.shape[1])
+    loss, dtype = _setup(loss, P.shape[1], targets)
     Z, _, _ = _minimise(loss, P.to(dtype), method)
     if link == "softmax":
         Z = torch.softmax(Z, 1)
@@ -387,6 +425,7 @@ def check(
     n_samples: int | None = None,
     seed: int = 0,
     method: str = "auto",
+    targets: str = "indices",
 ) -> Report:
     """Does the loss ask for the decision you intend?
 
@@ -399,6 +438,9 @@ def check(
                     one step evaluates the loss on n_samples x K x K scores
     seed            seed of the random label distributions
     method          'auto' (default), 'newton' or 'lbfgs', as for `ask`
+    targets         'indices' (default): the loss takes class indices.  'one_hot': it takes its targets as rows of
+                    zeros and ones [M, K], as losses for soft targets do; the label of an example is then given as
+                    the row that is one at its class.
 
     The loss is minimised at `n_samples` random label distributions and at the K certain inputs, and the decision
     of its best answer (the largest score) is compared with the intended one.
@@ -406,7 +448,7 @@ def check(
     K = int(num_classes)
     if n_samples is None:
         n_samples = _default_samples(K)
-    loss, dtype = _setup(loss, K)
+    loss, dtype = _setup(loss, K, targets)
     w = torch.ones(K, dtype=dtype) if class_weights is None else torch.as_tensor(class_weights).to(dtype)
     if w.shape != (K,) or bool((w < 0).any()):
         raise ValueError("class_weights must hold one non-negative weight per class")
@@ -443,10 +485,13 @@ def check(
     )
 
 
-def flip_ratio(make_loss: Callable, num_classes: int, max_ratio: float = 1e7, method: str = "auto") -> float | None:
+def flip_ratio(
+    make_loss: Callable, num_classes: int, max_ratio: float = 1e7, method: str = "auto", targets: str = "indices"
+) -> float | None:
     """Smallest weight ratio at which an input that is certainly class 0 is decided as the heavy class.
 
     make_loss   make_loss(weights) -> loss, called with weights (1, ..., 1, ratio) as a float64 tensor
+    targets     'indices' (default) or 'one_hot', as for `check`
     Returns None when the decision survives every ratio up to `max_ratio`.
     """
     K = int(num_classes)
@@ -454,7 +499,7 @@ def flip_ratio(make_loss: Callable, num_classes: int, max_ratio: float = 1e7, me
     def flipped(ratio):
         w = torch.ones(K, dtype=torch.float64)
         w[K - 1] = ratio
-        loss, dtype = _setup(make_loss(w), K)
+        loss, dtype = _setup(make_loss(w), K, targets)
         certain = torch.zeros(1, K, dtype=dtype)
         certain[0, 0] = 1.0
         Z, _, _ = _minimise(loss, certain, method)

@@ -210,6 +210,62 @@ def test_a_loss_that_computes_in_single_precision_inside(returns):
     assert lossaudit.check(lambda z, y: F.multi_margin_loss(z, y, reduction="none"), 2).precision == "double"
 
 
+# ---------------------------------------------------------------- one-hot targets
+def soft_ce(z, t, w=None):
+    """Cross-entropy on targets given as rows: minus the sum of w[k] t[k] log q[k]."""
+    logq = F.log_softmax(z, 1)
+    return -(t * logq if w is None else w * t * logq).sum(1)
+
+
+def test_a_loss_on_one_hot_targets_follows_the_closed_forms():
+    # the soft-target cross-entropy asks for p, and with weights for w p / sum(w p)
+    P, w = grid(4), heavy(4, 7.0)
+    assert torch.allclose(lossaudit.ask(soft_ce, P, targets="one_hot"), P, atol=1e-6)
+    weighted = lambda z, t: soft_ce(z, t, w)
+    assert torch.allclose(lossaudit.ask(weighted, P, targets="one_hot"), norm(w * P), atol=1e-6)
+    rep = lossaudit.check(weighted, 4, class_weights=w, targets="one_hot")
+    assert rep.keeps_decision and rep.asks_for_probabilities and rep.precision == "double"
+    # one logit per class: each asks for the probability of its class, so the largest score is the likeliest class
+    rep = lossaudit.check(torch.nn.BCEWithLogitsLoss(), 4, targets="one_hot")
+    assert rep.keeps_decision
+    assert torch.allclose(lossaudit.ask(bce_rows, P, link="sigmoid", targets="one_hot"), P, atol=1e-6)
+
+
+def bce_rows(z, t):
+    return bce(z, t, reduction="none")
+
+
+@pytest.mark.parametrize("K", [3, 10])
+def test_pytorch_soft_targets_carry_the_same_flaw(K):
+    # PyTorch smooths the target rows and then multiplies them by the weights, so the loss asks for
+    # w[k] ((1 - EPS) p[k] + EPS / K) up to a factor, and a certain input flips at the same ratio as with indices
+    make = lambda w: lambda z, t: ce(z, t, weight=w, label_smoothing=EPS, reduction="none")
+    assert lossaudit.flip_ratio(make, K, targets="one_hot") == pytest.approx((K * (1 - EPS) + EPS) / EPS, rel=1e-4)
+    P, w = grid(K), heavy(K, 30.0)
+    asked = lossaudit.ask(make(w), P, targets="one_hot")
+    assert torch.allclose(asked, norm(w * ((1 - EPS) * P + EPS / K)), atol=1e-6)
+
+
+def test_the_wrong_form_of_targets_is_named():
+    with pytest.raises(ValueError, match="pass targets='one_hot'"):
+        lossaudit.check(soft_ce, 3)
+    with pytest.raises(ValueError, match="pass targets='one_hot'"):
+        lossaudit.flip_ratio(lambda w: lambda z, t: soft_ce(z, t, w), 3)
+    with pytest.raises(ValueError, match="pass targets='one_hot'"):  # this loss raises a ValueError of its own
+        lossaudit.ask(torch.nn.BCEWithLogitsLoss(), grid(3))
+    nll = lambda z, y: F.nll_loss(F.log_softmax(z, 1), y, reduction="none")
+    with pytest.raises(ValueError, match="pass targets='indices'"):
+        lossaudit.check(nll, 3, targets="one_hot")
+    with pytest.raises(ValueError, match="'indices' or 'one_hot'"):
+        lossaudit.check(nll, 3, targets="soft")
+    # an error that has nothing to do with the targets is passed on as it is
+    with pytest.raises(AttributeError):
+        lossaudit.check(lambda z, y: z.no_such_attribute, 3)
+    # and so is the refusal of a mean, whatever the form of the targets
+    with pytest.raises(ValueError, match="reduction='none'"):
+        lossaudit.check(lambda z, t: soft_ce(z, t).mean(), 3, targets="one_hot")
+
+
 # ---------------------------------------------------------------- one logit
 def test_plain_bce_and_pos_weight_put_the_threshold_where_expected():
     assert lossaudit.check_binary(lambda z, y: bce(z, y, reduction="none")).threshold == pytest.approx(0.5, abs=1e-6)

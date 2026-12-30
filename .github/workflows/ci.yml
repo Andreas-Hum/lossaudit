@@ -79,4 +79,6 @@ jobs:
           pip install dist/*.whl
           cd "$RUNNER_TEMP"
           python -m lossaudit
+          lossaudit --version
+          lossaudit check "nn.CrossEntropyLoss(label_smoothing=0.1)" --classes 3
           python -c "import lossaudit; from importlib.resources import files; assert files('lossaudit').joinpath('py.typed').is_file(); print('lossaudit', lossaudit.__version__, 'with its typing marker')"
