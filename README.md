@@ -1,12 +1,35 @@
 # losslens
 
+<a href="https://github.com/Andreas-Hum/losslens/actions/workflows/ci.yml"><img src="https://github.com/Andreas-Hum/losslens/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/Andreas-Hum/losslens/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-3776ab.svg" alt="Python 3.10 or newer"></a>
+<a href="https://github.com/Andreas-Hum/losslens/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c.svg" alt="PyTorch 2.0 or newer"></a>
+<a href="https://github.com/Andreas-Hum/losslens/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2a78d6.svg" alt="MIT licence"></a>
+<a href="https://docs.astral.sh/ruff/"><img src="https://img.shields.io/badge/code%20style-ruff-261230.svg" alt="Code style: ruff"></a>
+<a href="https://mypy-lang.org/"><img src="https://img.shields.io/badge/types-mypy-2a6db2.svg" alt="Type-checked with mypy"></a>
+
 **What does your loss function ask for?**
 
 At every input a classification loss has a best possible answer, and that answer makes a decision: this class or
 that one, label present or absent. Training pushes a network towards that answer whatever its architecture.
 `losslens` computes the answer for any loss written in PyTorch and tells you whether it makes the decision you meant.
 
-It grew out of an audit of 105 loss configurations in PyTorch, Keras, MONAI and timm (December 2026). Most of them
+[Quickstart](#quickstart) · [The finding](#the-finding) · [The fix](#the-fix) ·
+[Trained models](#does-it-show-in-a-trained-model) · [What is in the package](#what-is-in-the-package) ·
+[Limits](#limits) · [Citing](#citing)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figure-dark.svg">
+    <img alt="Left: the probability a one-logit loss asks for at an input whose label is certainly absent, against pos_weight. With pos_weight alone it is 0 and with the fix it stays below 0.1, but with pos_weight and label smoothing 0.1 together it rises and crosses the decision threshold 0.5 at pos_weight 19. Right: share of test inputs predicted present on rare labels by trained networks. GoEmotions: 14.9% with pos_weight alone, 99.9% with label smoothing 0.1, 16.8% with the fix. ChestMNIST: 23.6%, 100.0% and 23.8%." src="docs/figure-light.svg" width="830">
+  </picture>
+</p>
+<p align="center"><i>Left: with <code>pos_weight</code> and label smoothing 0.1 together, the loss asks for the
+answer "present" at an input whose label is certainly absent, once <code>pos_weight</code> exceeds 19. Right: two
+small networks trained with that loss on real data predict "present" on nearly every test input for their rare
+labels; with the fix they predict it about as often as with <code>pos_weight</code> alone. Drawn by
+<code>docs/figure.py</code>; its numbers are in <code>docs/figure.txt</code>.</i></p>
+
+losslens grew out of an audit of 105 loss configurations in PyTorch, Keras, MONAI and timm (December 2026). Most of them
 keep the intended decision. One combination does not, and it is present in all four libraries: **class weights
 together with label smoothing**. This package contains the check, the finding and a fix. The full table of that audit
 is not in this repository; `examples/four_libraries.py` measures the affected calls again. The same combination was
@@ -14,9 +37,37 @@ afterwards measured in three more libraries, segmentation_models_pytorch, pytorc
 (`examples/more_libraries.py`). A study on two real multi-label data sets (`studies/multilabel_real_data/`) shows
 the effect and the fix in trained networks.
 
-Version 0.1.0. Not on the Python package index yet. MIT licence.
+## Highlights
 
-## Thirty seconds
+- **One call checks a loss.** `losslens.check(loss, num_classes)` minimises the loss at random label distributions
+  and at the certain inputs, and reports whether its best answer makes the decision you intend. It takes any loss
+  written in PyTorch, your own included.
+- **One finding in seven libraries.** Class weights together with label smoothing change the decision in PyTorch,
+  Keras, MONAI, timm, segmentation_models_pytorch, pytorch_toolbelt and mmpretrain. The examples measure each call
+  again, and their outputs are saved in `examples/output/`.
+- **A drop-in fix.** The functions in `losslens.fixes` are called like their PyTorch namesakes and smooth towards
+  1/weight, which keeps the decision at every weight ratio.
+- **Checked in trained networks.** In a study on two real multi-label data sets, five predictions were written down
+  before the test splits were evaluated. All five held in every seed (96 of 96 parts).
+- **Tested against mathematics.** The 32 tests compare the package with closed forms and with PyTorch's own
+  losses, so the checker is not tested against itself.
+- **Small.** One dependency, PyTorch. No data is downloaded and nothing is trained when you run a check.
+
+## Installation
+
+losslens needs Python 3.10 or newer and PyTorch 2.0 or newer. It is not on the Python package index yet, so install
+it from a clone of this repository:
+
+```sh
+git clone https://github.com/Andreas-Hum/losslens
+cd losslens
+pip install .
+```
+
+If PyTorch is not installed yet, install it first as [pytorch.org](https://pytorch.org/get-started/locally/)
+describes for your machine. The CPU build is enough.
+
+## Quickstart
 
 ```python
 import torch
@@ -160,8 +211,10 @@ criterion = fixes.BCEWithLogitsLoss(pos_weight=r, label_smoothing=0.1)
 targets = fixes.smooth_targets(onehot, w, 0.1)  # for any weighted loss that accepts probability targets
 ```
 
-The functions take the arguments of their PyTorch namesakes (class-index or probability targets, `ignore_index`,
-image-shaped inputs, the three reductions). Without weights, or without smoothing, they return what PyTorch returns.
+The functions take the keyword arguments of their PyTorch namesakes (class-index or probability targets,
+`ignore_index`, image-shaped inputs, the three reductions), except the deprecated `size_average` and `reduce`. The
+one-logit loss gains `label_smoothing`, which PyTorch's does not have. Without weights, or without smoothing, they
+return what PyTorch returns.
 
 ## Does it show in a trained model?
 
@@ -225,13 +278,9 @@ with a `reduction` setting are checked with `reduction='none'`; a function that 
 hint, because PyTorch's weighted mean rescales the per-example loss. A loss for `check_binary` takes logits `[M]`
 and targets `[M]` of zeros and ones.
 
-```
-pip install -e .          # from a clone of this repository
-python -m losslens        # a short tour, computed on the spot
-pytest                    # 32 tests against closed forms, about a minute and a half on one core
-```
-
-`studies/` is not part of the installed package.
+`python -m losslens` prints a short tour, computed on the spot (saved in `examples/output/tour.txt`). The type hints
+are checked with mypy and shipped with the package (`py.typed`). `examples/`, `studies/` and `docs/` are not part of
+the installed package.
 
 ## Limits
 
@@ -259,3 +308,36 @@ Jordan and McAuliffe, 2006; Tewari and Bartlett, 2007) and cost-sensitive decisi
 smoothing is from Szegedy et al. (2016), and logit adjustment for long-tailed data from Menon et al. (2021). This
 package adds a check that runs on your own loss, the observation that one pattern recurs in seven libraries, and
 the fix as drop-in functions.
+
+## Development
+
+Everything, the tests included, runs on a CPU:
+
+```sh
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && mypy && pytest
+```
+
+The 32 tests take about a minute on one core. [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions, among them
+the two rules that keep the numbers honest: a number in this file comes from a saved output, and the registered
+files of a study are never edited. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+
+## Citing
+
+If you use losslens or its findings, please cite it. GitHub's "Cite this repository" button reads
+[CITATION.cff](CITATION.cff); in BibTeX:
+
+```bibtex
+@software{hummelmose_losslens_2026,
+  author  = {Hummelmose, Andreas Svanberg},
+  title   = {losslens: what does your loss function ask for?},
+  year    = {2026},
+  version = {0.1.0},
+  url     = {https://github.com/Andreas-Hum/losslens}
+}
+```
+
+## Licence
+
+[MIT](LICENSE).
