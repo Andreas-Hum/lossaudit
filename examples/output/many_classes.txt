@@ -1,0 +1,34 @@
+torch 2.15.0+cpu, one thread; weights w = (1, ..., 1, 30), label smoothing 0.1
+library loss: cross_entropy(weight=w, label_smoothing=0.1)
+the fix:      lossaudit.fixes.cross_entropy(weight=w, label_smoothing=0.1)
+tested:       random label distributions with a clear intended class
+changed:      share of them that the loss decides differently
+seconds:      one call of lossaudit.check
+flips at:     smallest weight ratio at which an input that is certainly class 0 is decided as the heavy class
+              (lossaudit.flip_ratio; the closed form for the library loss is (K (1 - 0.1) + 0.1) / 0.1)
+
+                         library loss                  the fix
+classes  tested  method  changed  seconds  flips at    changed  seconds  flips at
+      3     598  newton     4.0%      0.2        28       0.0%      0.2     never
+     10     594  newton     6.1%      1.8        91       0.0%      1.5     never
+     20     594  newton     9.1%      7.6       181       0.0%      3.8     never
+     50     592  lbfgs      9.6%      5.8       451       0.0%      2.1     never
+    100     588  lbfgs      7.5%     18.2       901       0.0%     11.4     never
+    300      65  lbfgs      7.7%     13.2      2701       0.0%      8.7     never
+   1000      50  lbfgs      6.0%    113.7      9001       0.0%     87.8     never
+
+The report for the library loss at 1000 classes:
+
+lossaudit: 1000 classes, intended decision = the largest weight x probability
+  weights [1, 1, 1, ..., 1, 1, 30]
+  decision changed at 6.0% of 50 random label distributions with a clear intended class
+    clearest case overturned: intended class 542 (probability 0.00741), the loss asks for class 999 (probability 0.000191)
+  inputs that are certainly one class keep that class
+  asks for the weighted probabilities themselves: no (largest gap 0.014)
+  minimised with the first-order method from one start (a second minimum is not looked for)
+  verdict: CHANGES THE DECISION
+
+A loss object with float32 weights is checked in single precision, where the search stops at a looser
+tolerance.  torch.nn.CrossEntropyLoss(weight=w, label_smoothing=0.1) with the same weights as float32:
+    100  classes: changed 7.5%, 8.1 seconds
+   1000  classes: changed 6.0%, 33.6 seconds

@@ -63,7 +63,7 @@ effect and the fix in trained networks.
   1/weight, which keeps the decision at every weight ratio.
 - **Checked in trained networks.** In a study on two real multi-label data sets, five predictions were written down
   before the test splits were evaluated. All five held in every seed (96 of 96 parts).
-- **Tested against mathematics.** The 32 tests compare the package with closed forms and with PyTorch's own
+- **Tested against mathematics.** The 41 tests compare the package with closed forms and with PyTorch's own
   losses, so the checker is not tested against itself.
 - **Small.** One dependency, PyTorch. No data is downloaded and nothing is trained when you run a check.
 
@@ -302,7 +302,7 @@ gives the same numbers. This demonstration uses one seed.
 
 | Call | What it does |
 |---|---|
-| `lossaudit.check(loss, num_classes, class_weights=None)` | minimises the loss at 600 random label distributions and at the certain inputs, and compares its decision with the intended one |
+| `lossaudit.check(loss, num_classes, class_weights=None)` | minimises the loss at random label distributions (600 of them up to 100 classes) and at the certain inputs, and compares its decision with the intended one |
 | `lossaudit.check_binary(loss, pos_weight=None)` | finds the label probability at which a one-logit loss turns positive |
 | `lossaudit.ask(loss, probs)` | returns what the loss asks for at given label probabilities |
 | `lossaudit.flip_ratio(make_loss, num_classes)` | smallest weight ratio at which a certain input is decided as the heavy class |
@@ -312,6 +312,11 @@ A loss for `check` takes scores `[M, K]` and class indices `[M]` and returns one
 with a `reduction` setting are checked with `reduction='none'`; a function that returns a mean is refused with a
 hint, because PyTorch's weighted mean rescales the per-example loss. A loss for `check_binary` takes logits `[M]`
 and targets `[M]` of zeros and ones.
+
+`check`, `ask` and `flip_ratio` choose how to minimise by the number of classes: Newton steps from two starts up to
+20 classes, and a first-order method from one start above that, or when the loss has no second derivatives.
+`method='newton'` or `method='lbfgs'` sets it by hand, and `n_samples` sets the number of label distributions that
+`check` draws.
 
 `python -m lossaudit` prints a short tour, computed on the spot (saved in `examples/output/tour.txt`). The type hints
 are checked with mypy and shipped with the package (`py.typed`). `examples/`, `studies/` and `docs/` are not part of
@@ -334,7 +339,15 @@ the installed package.
 * The check is numerical. "Keeps the decision" is a statement about the sampled label distributions and the certain
   inputs, not a proof.
 * The loss must be written in PyTorch (Keras 3 on its torch backend works) and be differentiable in the scores.
-  The cost grows with the number of classes; tens of classes are fine.
+* The cost grows with the number of classes. On one CPU core a check of PyTorch's weighted, smoothed cross-entropy
+  took about 2 seconds at 10 classes, 18 seconds at 100 and 114 seconds at 1000 (`examples/many_classes.py`, output
+  in `examples/output/many_classes.txt`; torch 2.15.0). Above 20 classes the check uses a first-order method from
+  one start, which does not look for a second minimum of a loss that is not convex. Above 100 classes it draws
+  fewer label distributions, 50 of them at 1000 classes, unless `n_samples` is given.
+* With many classes a label distribution drawn at random is nearly flat: at 1000 classes the most probable class of
+  the clearest overturned case has probability 0.007. The share of changed decisions then describes very uncertain
+  inputs. For inputs that are certain of their class the effect shrinks as the classes grow: at 1000 classes such
+  an input is decided as the heavy class only from a weight ratio of 9001.
 
 ## Background
 
@@ -354,7 +367,7 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-The 32 tests take about a minute on one core. [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions, among them
+The 41 tests take about a minute on one core. [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions, among them
 the two rules that keep the numbers honest: a number in this file comes from a saved output, and the registered
 files of a study are never edited. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 

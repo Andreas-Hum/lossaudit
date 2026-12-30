@@ -70,20 +70,38 @@ def _rows_of(loss, K):
     return rows
 
 
+def _table_of(loss, P):
+    """table(Z)[n, k] is P[n, k] times the loss of the scores Z[n] when the label is k.
+
+    Summed over k it is the expected loss at input n.  A label with probability zero is not evaluated, so an input
+    that is certain of its label costs one loss value instead of K.
+    """
+    if bool((P != 0).all()):
+        rows = _rows_of(loss, P.shape[1])
+        return lambda Z: P * rows(Z)
+    n, k = torch.nonzero(P, as_tuple=True)
+    p = P[n, k]
+    return lambda Z: torch.zeros_like(P).index_put((n, k), p * _values(loss, Z[n], k))
+
+
 # ----------------------------------------------------------------------------------------------------------------
 # Minimising the expected loss, every row at once (rows are independent)
 # ----------------------------------------------------------------------------------------------------------------
-def _newton(rows, P, Z0, iters=250):
-    double = P.dtype == torch.float64
+_NEWTON_CLASSES = 20  # 'auto' takes Newton steps up to this many classes: one step costs K times a first-order step
+_BLOCK = 4_000_000  # scores handed to the loss at a time by the first-order method
+
+
+def _newton(table, Z0, iters=250):
+    double = Z0.dtype == torch.float64
     tol, lam_min = (1e-10, 1e-10) if double else (2e-5, 1e-5)
     Z = Z0.clone()
     N, K = Z.shape
-    lam = torch.full((N, 1, 1), 1e-2, dtype=P.dtype)
-    eye = torch.eye(K, dtype=P.dtype)
+    lam = torch.full((N, 1, 1), 1e-2, dtype=Z0.dtype)
+    eye = torch.eye(K, dtype=Z0.dtype)
     stall = 0
     for _ in range(iters):
         Zr = Z.clone().requires_grad_(True)
-        r = (P * rows(Zr)).sum(1)
+        r = table(Zr).sum(1)
         (g,) = torch.autograd.grad(r.sum(), Zr, create_graph=True)
         H = torch.stack([torch.autograd.grad(g[:, j].sum(), Zr, retain_graph=True)[0] for j in range(K)], 2)
         g, r, H = g.detach(), r.detach(), H.detach()
@@ -98,7 +116,7 @@ def _newton(rows, P, Z0, iters=250):
         step = step * (nrm.clamp(max=4.0) / nrm)
         Zn = Z + step
         with torch.no_grad():
-            rn = (P * rows(Zn)).sum(1)
+            rn = table(Zn).sum(1)
         ok = (rn < r) & torch.isfinite(rn)
         Z = torch.where(ok[:, None], Zn, Z)
         lam = torch.where(ok[:, None, None], lam / 4, lam * 6).clamp(lam_min, 1e8)
@@ -106,16 +124,29 @@ def _newton(rows, P, Z0, iters=250):
         if stall >= 8:
             break
     with torch.no_grad():
-        r = (P * rows(Z)).sum(1)
+        r = table(Z).sum(1)
     return Z, r
 
 
-def _lbfgs(rows, P):
-    """First-order fallback for losses without second derivatives."""
+def _lbfgs(loss, P):
+    """First-order method: for losses without second derivatives, and for more classes than Newton steps can serve.
+
+    Above 20 classes the search runs on the scores divided by `scale`, one over the square root of the label
+    probability.  At the minimum of a cross-entropy the curvature along a score is proportional to that probability,
+    so the scaling saves most of the steps there; it does not move the minimum.  The search is in double precision
+    whatever the loss computes in, and the rows go to the loss in blocks, so that memory stays bounded however many
+    classes there are.
+    """
+    N, K = P.shape
     double = P.dtype == torch.float64
-    Z = torch.zeros_like(P).requires_grad_(True)
+    scale = torch.ones(N, K, dtype=torch.float64)
+    if K > _NEWTON_CLASSES:
+        scale = P.double().clamp(min=0.01 / K).rsqrt()
+    U = torch.zeros(N, K, dtype=torch.float64, requires_grad=True)
+    step = max(1, _BLOCK // (max(int((P != 0).sum(1).max()), 1) * K))
+    blocks = [(slice(a, a + step), _table_of(loss, P[a : a + step])) for a in range(0, N, step)]
     opt = torch.optim.LBFGS(
-        [Z],
+        [U],
         max_iter=5000,
         history_size=50,
         line_search_fn="strong_wolfe",
@@ -125,34 +156,43 @@ def _lbfgs(rows, P):
 
     def closure():
         opt.zero_grad()
-        value = (P * rows(Z)).sum()
-        value.backward()
-        return value
+        total = torch.zeros((), dtype=torch.float64)
+        for rows, table in blocks:
+            value = table((U[rows] * scale[rows]).to(P.dtype)).double().sum()
+            value.backward()
+            total += value.detach()
+        return total
 
     opt.step(closure)
-    return Z.detach()
+    return (U.detach() * scale).to(P.dtype)
 
 
-def _minimise(rows, P, method="auto", seed=0):
-    """Scores that minimise the expected loss in every row, and a flag for rows where two starts disagree."""
+def _minimise(loss, P, method="auto", seed=0):
+    """Scores that minimise the expected loss in every row, a flag for rows where two starts disagree, and the
+    method that was used.
+
+    'auto' takes Newton steps from two starts up to 20 classes.  With more classes, or when the loss has no second
+    derivatives, it uses the first-order method from one start.
+    """
     if method not in ("auto", "newton", "lbfgs"):
         raise ValueError("method must be 'auto', 'newton' or 'lbfgs'")
     none = torch.zeros(P.shape[0], dtype=torch.bool)
-    if method == "lbfgs":
-        return _lbfgs(rows, P), none
+    if method == "lbfgs" or (method == "auto" and P.shape[1] > _NEWTON_CLASSES):
+        return _lbfgs(loss, P), none, "lbfgs"
+    table = _table_of(loss, P)
     try:
         gen = torch.Generator().manual_seed(seed)
-        Za, ra = _newton(rows, P, torch.zeros_like(P))
+        Za, ra = _newton(table, torch.zeros_like(P))
         start = torch.log(P.clamp(min=1e-6)) + 0.3 * torch.randn(P.shape, generator=gen, dtype=P.dtype)
-        Zb, rb = _newton(rows, P, start)
+        Zb, rb = _newton(table, start)
     except RuntimeError:
         if method == "newton":
             raise
-        return _lbfgs(rows, P), none
+        return _lbfgs(loss, P), none, "lbfgs"
     rtol = 1e-7 if P.dtype == torch.float64 else 1e-4
     Z = torch.where((rb < ra)[:, None], Zb, Za)
     multi = (Za.argmax(1) != Zb.argmax(1)) & ((ra - rb).abs() > rtol * (1 + ra.abs()))
-    return Z, multi
+    return Z, multi, "newton"
 
 
 def _posteriors(N, K, seed, dtype):
@@ -165,7 +205,7 @@ def _posteriors(N, K, seed, dtype):
 def _setup(loss, K):
     loss = _unreduced(loss)
     dtype = _pick_dtype(lambda dt: _values(loss, torch.zeros(K, K, dtype=dt), torch.arange(K)))
-    return _rows_of(loss, K), dtype
+    return loss, dtype
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -177,14 +217,17 @@ def ask(loss: Callable, probs, link: str | None = "softmax", method: str = "auto
     loss    loss(scores [M, K], class indices [M]) -> one value per example [M]
     probs   [N, K] (or [K]): each row holds the probabilities of the K labels at one input
     link    'softmax' (default) or 'sigmoid' to turn the best scores into probabilities, None for the scores
+    method  'newton': Newton steps from two starts.  'lbfgs': a first-order method from one start.  'auto' (default)
+            takes Newton steps up to 20 classes and the first-order method with more classes, or when the loss has
+            no second derivatives.
 
     Returns a tensor shaped like `probs`.  A loss that asks for the probabilities themselves returns `probs`.
     """
     P = torch.as_tensor(probs)
     single = P.dim() == 1
     P = P.reshape(-1, P.shape[-1])
-    rows, dtype = _setup(loss, P.shape[1])
-    Z, _ = _minimise(rows, P.to(dtype), method)
+    loss, dtype = _setup(loss, P.shape[1])
+    Z, _, _ = _minimise(loss, P.to(dtype), method)
     if link == "softmax":
         Z = torch.softmax(Z, 1)
     elif link == "sigmoid":
@@ -205,9 +248,11 @@ class Report:
     worst           clearest case that the loss overturns: its p, the intended class and the chosen class
     certain_flips   pairs (class, class chosen for an input that is certainly that class)
     ties            tested distributions at which the best scores tie at the top
-    two_minima      distributions at which two starts found different decisions (the loss is not convex)
+    two_minima      distributions at which two starts found different decisions (the loss is not convex); only
+                    the 'newton' method looks for them
     gap             largest distance between the answer asked for and the reference probabilities
     precision       'double' or 'single'
+    method          'newton' or 'lbfgs': how the loss was minimised at the random label distributions
     """
 
     num_classes: int
@@ -220,6 +265,7 @@ class Report:
     two_minima: int
     gap: float
     precision: str
+    method: str = "newton"
 
     @property
     def keeps_decision(self) -> bool:
@@ -247,18 +293,33 @@ class Report:
             f"  decision changed at {100 * self.changed:.1f}% of {self.tested} random label distributions "
             f"with a clear intended class"
         )
-        if self.worst:
+        if self.worst and self.num_classes <= 10:
             out.append(
                 f"    clearest case overturned: p = {_fmt(self.worst['p'])}, intended class "
                 f"{self.worst['intended']}, the loss asks for class {self.worst['chosen']}"
             )
+        elif self.worst:
+            p, i, j = self.worst["p"], self.worst["intended"], self.worst["chosen"]
+            out.append(
+                f"    clearest case overturned: intended class {i} (probability {p[i]:.3g}), "
+                f"the loss asks for class {j} (probability {p[j]:.3g})"
+            )
         if self.certain_flips:
-            for a, b in self.certain_flips:
+            shown = self.certain_flips if len(self.certain_flips) <= 10 else self.certain_flips[:5]
+            for a, b in shown:
                 out.append(f"  an input that is certainly class {a} is decided as class {b}")
+            if len(shown) < len(self.certain_flips):
+                out.append(f"  and so are {len(self.certain_flips) - len(shown)} more certain inputs")
         else:
             out.append("  inputs that are certainly one class keep that class")
         ref = "the probabilities" if self.class_weights is None else "the weighted probabilities"
-        proper = "yes" if self.gap < 1e-4 else f"no (largest gap {self.gap:.3f})"
+        gap = f"largest gap {self.gap:.3f}" if self.gap >= 0.0005 else f"largest gap {self.gap:.1e}"
+        if self.gap < 1e-4:
+            proper = "yes"
+        elif self.precision == "single" and self.gap < 1e-3:  # below what single precision resolves
+            proper = f"yes, as far as single precision shows ({gap})"
+        else:
+            proper = f"no ({gap})"
         out.append(f"  asks for {ref} themselves: {proper}")
         if self.two_minima:
             out.append(f"  {self.two_minima} distributions have two different best answers (the loss is not convex)")
@@ -266,19 +327,29 @@ class Report:
             out.append(f"  {self.ties} distributions end in a tie at the top")
         if self.precision == "single":
             out.append("  checked in single precision (the loss did not accept float64 scores)")
+        if self.method == "lbfgs":
+            out.append("  minimised with the first-order method from one start (a second minimum is not looked for)")
         out.append("  verdict: " + ("keeps the decision" if self.keeps_decision else "CHANGES THE DECISION"))
         return "\n".join(out)
 
 
 def _fmt(values) -> str:
-    return "[" + ", ".join(f"{float(v):.3g}" for v in values) + "]"
+    items = [f"{float(v):.3g}" for v in values]
+    if len(items) > 10:
+        items = [*items[:3], "...", *items[-3:]]
+    return "[" + ", ".join(items) + "]"
+
+
+def _default_samples(K: int) -> int:
+    """600 label distributions, and fewer above 100 classes: one step costs n_samples x K x K scores."""
+    return 600 if K <= 100 else max(50, 6_000_000 // (K * K))
 
 
 def check(
     loss: Callable,
     num_classes: int,
     class_weights: Sequence[float] | torch.Tensor | None = None,
-    n_samples: int = 600,
+    n_samples: int | None = None,
     seed: int = 0,
     method: str = "auto",
 ) -> Report:
@@ -289,17 +360,23 @@ def check(
     num_classes     K
     class_weights   the weights your decision is meant to carry (a sequence or a tensor): the intended decision is
                     the class with the largest weight x probability.  Leave out for the most probable class.
+    n_samples       number of random label distributions: 600 by default, and fewer above 100 classes, because
+                    one step evaluates the loss on n_samples x K x K scores
+    seed            seed of the random label distributions
+    method          'auto' (default), 'newton' or 'lbfgs', as for `ask`
 
     The loss is minimised at `n_samples` random label distributions and at the K certain inputs, and the decision
     of its best answer (the largest score) is compared with the intended one.
     """
     K = int(num_classes)
-    rows, dtype = _setup(loss, K)
+    if n_samples is None:
+        n_samples = _default_samples(K)
+    loss, dtype = _setup(loss, K)
     w = torch.ones(K, dtype=dtype) if class_weights is None else torch.as_tensor(class_weights).to(dtype)
     if w.shape != (K,) or bool((w < 0).any()):
         raise ValueError("class_weights must hold one non-negative weight per class")
     P = _posteriors(n_samples, K, seed, dtype)
-    Z, multi = _minimise(rows, P, method, seed)
+    Z, multi, how = _minimise(loss, P, method, seed)
     s = P * w
     top = s.topk(2, 1).values
     clear = top[:, 0] > 1.03 * top[:, 1]
@@ -310,8 +387,10 @@ def check(
     if bool(changed.any()):
         margin = torch.where(changed, top[:, 0] / top[:, 1].clamp(min=1e-300), torch.zeros_like(top[:, 0]))
         i = int(margin.argmax())
-        worst = {"p": [round(float(v), 3) for v in P[i]], "intended": int(s[i].argmax()), "chosen": int(Z[i].argmax())}
-    Zv, _ = _minimise(rows, torch.eye(K, dtype=dtype), method, seed)
+        digits = 3 if K <= 10 else 6
+        p = [round(float(v), digits) for v in P[i]]
+        worst = {"p": p, "intended": int(s[i].argmax()), "chosen": int(Z[i].argmax())}
+    Zv, _, _ = _minimise(loss, torch.eye(K, dtype=dtype), method, seed)
     flips = [(k, int(Zv[k].argmax())) for k in range(K) if w[k] > 0 and int(Zv[k].argmax()) != k]
     ref = s / s.sum(1, keepdim=True)
     return Report(
@@ -325,6 +404,7 @@ def check(
         two_minima=int(multi.sum()),
         gap=float((torch.softmax(Z, 1) - ref).abs().max()),
         precision="double" if dtype == torch.float64 else "single",
+        method=how,
     )
 
 
@@ -339,10 +419,10 @@ def flip_ratio(make_loss: Callable, num_classes: int, max_ratio: float = 1e7, me
     def flipped(ratio):
         w = torch.ones(K, dtype=torch.float64)
         w[K - 1] = ratio
-        rows, dtype = _setup(make_loss(w), K)
+        loss, dtype = _setup(make_loss(w), K)
         certain = torch.zeros(1, K, dtype=dtype)
         certain[0, 0] = 1.0
-        Z, _ = _minimise(rows, certain, method)
+        Z, _, _ = _minimise(loss, certain, method)
         return int(Z.argmax(1)) == K - 1
 
     if not flipped(max_ratio):

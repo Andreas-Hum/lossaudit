@@ -64,10 +64,10 @@ def test_weights_times_smoothing_follow_the_formula_and_change_the_decision():
     assert "CHANGES THE DECISION" in str(rep)
 
 
-@pytest.mark.parametrize("K", [2, 3, 10])
+@pytest.mark.parametrize("K", [2, 3, 10, 60])
 def test_flip_ratio_matches_the_closed_form(K):
     make = lambda w: lambda z, y: ce(z, y, weight=w, label_smoothing=EPS, reduction="none")
-    assert lossaudit.flip_ratio(make, K) == pytest.approx((K * (1 - EPS) + EPS) / EPS, rel=1e-4)  # 19, 28 and 91
+    assert lossaudit.flip_ratio(make, K) == pytest.approx((K * (1 - EPS) + EPS) / EPS, rel=1e-4)  # 19, 28, 91, 541
 
 
 @pytest.mark.parametrize("K,ratio", [(3, 30.0), (10, 200.0), (3, 1e5)])
@@ -113,6 +113,83 @@ def test_first_order_method_agrees():
     loss = lambda z, y: ce(z, y, weight=w, label_smoothing=EPS, reduction="none")
     P = grid(3, n=12)
     assert torch.allclose(lossaudit.ask(loss, P, method="lbfgs"), norm(w * ((1 - EPS) * P + EPS / 3)), atol=1e-5)
+
+
+# ---------------------------------------------------------------- many classes
+def test_many_classes_follow_the_closed_forms():
+    K = 60
+    w = heavy(K, 30.0)
+    library = lambda z, y: ce(z, y, weight=w, label_smoothing=EPS, reduction="none")
+    fixed = lambda z, y: fixes.cross_entropy(z, y, weight=w, label_smoothing=EPS, reduction="none")
+    P = grid(K, n=30)
+    asked = norm(w * ((1 - EPS) * P + EPS / K))
+    assert torch.allclose(lossaudit.ask(library, P), asked, atol=1e-6)
+    assert torch.allclose(lossaudit.ask(fixed, P), norm((1 - EPS) * w * P + EPS / (1 / w).sum()), atol=1e-6)
+    assert (asked.argmax(1) != (w * P).argmax(1)).any()  # the closed form itself overturns decisions on this grid
+    rep = lossaudit.check(library, K, class_weights=w, n_samples=200)
+    assert rep.method == "lbfgs" and rep.changed > 0 and rep.certain_flips == []  # ratio 30 is far below 541
+    assert lossaudit.check(fixed, K, class_weights=w, n_samples=200).keeps_decision
+    rep = lossaudit.check(lambda z, y: ce(z, y, weight=w, reduction="none"), K, class_weights=w, n_samples=200)
+    assert rep.keeps_decision and rep.gap < 1e-6
+
+
+def test_many_classes_past_the_flip():
+    K = 60
+    w = heavy(K, 600.0)  # the flip is at 541
+    library = lambda z, y: ce(z, y, weight=w, label_smoothing=EPS, reduction="none")
+    rep = lossaudit.check(library, K, class_weights=w, n_samples=50)
+    assert rep.certain_flips == [(k, K - 1) for k in range(K - 1)]
+    assert "and so are 54 more certain inputs" in str(rep) and "weights [1, 1, 1, ..., 1, 1, 600]" in str(rep)
+    fixed = lambda z, y: fixes.cross_entropy(z, y, weight=w, label_smoothing=EPS, reduction="none")
+    assert lossaudit.check(fixed, K, class_weights=w, n_samples=50).keeps_decision
+
+
+def test_the_method_follows_the_number_of_classes():
+    loss = lambda z, y: ce(z, y, reduction="none")
+    assert lossaudit.check(loss, 20, n_samples=20).method == "newton"
+    rep = lossaudit.check(loss, 21, n_samples=20)
+    assert rep.method == "lbfgs" and "first-order method" in str(rep)
+    assert lossaudit.check(loss, 21, n_samples=20, method="newton").method == "newton"
+
+
+def test_fewer_label_distributions_are_drawn_above_100_classes():
+    rep = lossaudit.check(lambda z, y: ce(z, y, reduction="none"), 200)
+    assert 100 < rep.tested <= 150 and rep.keeps_decision and rep.gap < 1e-6  # 150 are drawn, 600 up to 100 classes
+
+
+@pytest.mark.parametrize("K", [4, 30])
+def test_labels_that_cannot_occur_are_not_evaluated(K):
+    sizes = []
+
+    def loss(z, y):
+        sizes.append(len(y))
+        return ce(z, y, label_smoothing=EPS, reduction="none")
+
+    certain = torch.eye(K, dtype=torch.float64)
+    assert torch.allclose(lossaudit.ask(loss, certain), (1 - EPS) * certain + EPS / K, atol=1e-6)
+    assert max(sizes) == K  # one label for each of the K inputs, not K labels for each
+    P = torch.zeros(3, K, dtype=torch.float64)
+    P[0, :2], P[1, 2], P[2] = 0.5, 1.0, 1 / K
+    del sizes[:]
+    assert torch.allclose(lossaudit.ask(loss, P), (1 - EPS) * P + EPS / K, atol=1e-6)
+    assert max(sizes[1:]) == 2 + 1 + K  # after the first call, which only finds the precision
+
+
+def test_rows_in_blocks_give_the_same_answer(monkeypatch):
+    K = 30
+    w = heavy(K, 30.0)
+    loss = lambda z, y: ce(z, y, weight=w, label_smoothing=EPS, reduction="none")
+    P = grid(K, n=10)
+    monkeypatch.setattr(lossaudit.core, "_BLOCK", 3 * K * K)  # three rows at a time, and one row is left over
+    assert torch.allclose(lossaudit.ask(loss, P), norm(w * ((1 - EPS) * P + EPS / K)), atol=1e-6)
+
+
+def test_single_precision_with_many_classes():
+    K = 30
+    w = heavy(K, 30.0).float()
+    rep = lossaudit.check(torch.nn.CrossEntropyLoss(weight=w), K, class_weights=w, n_samples=200)
+    assert rep.precision == "single" and rep.method == "lbfgs" and rep.keeps_decision and rep.gap < 1e-3
+    assert "themselves: yes" in str(rep)  # single precision resolves the answer to about 1e-4
 
 
 # ---------------------------------------------------------------- one logit
