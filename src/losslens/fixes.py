@@ -3,7 +3,8 @@
 A weight that multiplies a label term also multiplies the smoothing mass in that term.  With uniform smoothing a
 heavy class therefore receives more smoothing mass than a light one, and the decision moves towards heavy classes.
 Smoothing towards 1/weight instead gives every class the same weighted mass, so the decision stays where the weights
-alone put it.  The functions here have the signatures of their PyTorch namesakes and differ from them only in where
+alone put it.  The functions here take the keyword arguments of their PyTorch namesakes, except the deprecated
+`size_average` and `reduce`, and the one-logit loss gains `label_smoothing`.  They differ from PyTorch only in where
 the smoothing mass goes; without weights, or without smoothing, they return the same values.
 """
 
@@ -114,7 +115,7 @@ def binary_cross_entropy_with_logits(
 
 
 class CrossEntropyLoss(torch.nn.Module):
-    """Module form of `cross_entropy`; takes the arguments of torch.nn.CrossEntropyLoss."""
+    """Module form of `cross_entropy`: the keyword arguments of torch.nn.CrossEntropyLoss that are not deprecated."""
 
     weight: torch.Tensor | None
 
@@ -141,7 +142,9 @@ class CrossEntropyLoss(torch.nn.Module):
 
 
 class BCEWithLogitsLoss(torch.nn.Module):
-    """Module form of `binary_cross_entropy_with_logits`; takes the arguments of torch.nn.BCEWithLogitsLoss."""
+    """Module form of `binary_cross_entropy_with_logits`: the keyword arguments of torch.nn.BCEWithLogitsLoss that are
+    not deprecated, and `label_smoothing`.
+    """
 
     weight: torch.Tensor | None
     pos_weight: torch.Tensor | None
