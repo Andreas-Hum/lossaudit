@@ -1,21 +1,35 @@
-# lossaudit
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img alt="lossaudit" src="docs/logo-light.svg" width="340">
+  </picture>
+</h1>
 
-<a href="https://github.com/Andreas-Hum/lossaudit/actions/workflows/ci.yml"><img src="https://github.com/Andreas-Hum/lossaudit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-<a href="https://github.com/Andreas-Hum/lossaudit/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-3776ab.svg" alt="Python 3.10 or newer"></a>
-<a href="https://github.com/Andreas-Hum/lossaudit/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c.svg" alt="PyTorch 2.0 or newer"></a>
-<a href="https://github.com/Andreas-Hum/lossaudit/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2a78d6.svg" alt="MIT licence"></a>
-<a href="https://docs.astral.sh/ruff/"><img src="https://img.shields.io/badge/code%20style-ruff-261230.svg" alt="Code style: ruff"></a>
-<a href="https://mypy-lang.org/"><img src="https://img.shields.io/badge/types-mypy-2a6db2.svg" alt="Type-checked with mypy"></a>
+<p align="center"><b>What does your loss function ask for?</b></p>
 
-**What does your loss function ask for?**
+<p align="center">
+  <a href="https://github.com/Andreas-Hum/lossaudit/actions/workflows/ci.yml"><img src="https://github.com/Andreas-Hum/lossaudit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Andreas-Hum/lossaudit/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-3776ab.svg" alt="Python 3.10 or newer"></a>
+  <a href="https://github.com/Andreas-Hum/lossaudit/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c.svg" alt="PyTorch 2.0 or newer"></a>
+  <a href="https://github.com/Andreas-Hum/lossaudit/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2a78d6.svg" alt="MIT licence"></a>
+  <a href="https://docs.astral.sh/ruff/"><img src="https://img.shields.io/badge/code%20style-ruff-261230.svg" alt="Code style: ruff"></a>
+  <a href="https://mypy-lang.org/"><img src="https://img.shields.io/badge/types-mypy-2a6db2.svg" alt="Type-checked with mypy"></a>
+</p>
+
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#the-finding">The finding</a> ·
+  <a href="#the-fix">The fix</a> ·
+  <a href="#in-your-test-suite">In your tests</a> ·
+  <a href="#does-it-show-in-a-trained-model">Trained models</a> ·
+  <a href="#what-is-in-the-package">What is in the package</a> ·
+  <a href="#limits">Limits</a> ·
+  <a href="#citing">Citing</a>
+</p>
 
 At every input a classification loss has a best possible answer, and that answer makes a decision: this class or
 that one, label present or absent. Training pushes a network towards that answer whatever its architecture.
 `lossaudit` computes the answer for any loss written in PyTorch and tells you whether it makes the decision you meant.
-
-[Quickstart](#quickstart) · [The finding](#the-finding) · [The fix](#the-fix) ·
-[Trained models](#does-it-show-in-a-trained-model) · [What is in the package](#what-is-in-the-package) ·
-[Limits](#limits) · [Citing](#citing)
 
 <p align="center">
   <picture>
@@ -215,6 +229,27 @@ The functions take the keyword arguments of their PyTorch namesakes (class-index
 `ignore_index`, image-shaped inputs, the three reductions), except the deprecated `size_average` and `reduce`. The
 one-logit loss gains `label_smoothing`, which PyTorch's does not have. Without weights, or without smoothing, they
 return what PyTorch returns.
+
+## In your test suite
+
+A check is one function call, so it fits in a test. Assert that the loss you train with keeps the decision, and pass
+the report as the message:
+
+```python
+import torch
+import lossaudit
+
+
+def test_loss_keeps_the_decision():
+    w = torch.tensor([1.0, 1.0, 30.0])
+    loss = lossaudit.fixes.CrossEntropyLoss(weight=w, label_smoothing=0.1)
+    report = lossaudit.check(loss, num_classes=3, class_weights=w)
+    assert report.keeps_decision, str(report)
+```
+
+With `torch.nn.CrossEntropyLoss` in place of the fix, the test fails and its message is the first report in the
+quickstart. `check_binary` returns a report with the same `keeps_decision` property, so a one-logit loss is tested
+the same way.
 
 ## Does it show in a trained model?
 
