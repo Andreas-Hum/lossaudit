@@ -154,6 +154,40 @@ def test_a_weight_that_can_be_none_behind_a_name():
     assert findings[5].remark == "weights can be None"
 
 
+def test_a_default_behind_a_name_or_a_conversion():
+    source = """\
+        import torch.nn as nn
+
+        SMOOTH = 0.08
+        smoothing = config["training"].get("label_smoothing", 0.05)
+        converted = float(config.get("label_smoothing", 0.0))
+        fallen_back = float(getattr(args, "label_smoothing", 0.0) or 0.0)
+        weights = config.get("class_weights")
+
+        a = nn.CrossEntropyLoss(weight=w, label_smoothing=smoothing)
+        b = nn.CrossEntropyLoss(weight=w, label_smoothing=converted)
+        c = nn.CrossEntropyLoss(weight=w, label_smoothing=fallen_back)
+        d = nn.CrossEntropyLoss(weight=w, label_smoothing=float(config.get("label_smoothing", 0.1)))
+        e = nn.CrossEntropyLoss(weight=w, label_smoothing=float(SMOOTH))
+        f = nn.CrossEntropyLoss(weight=weights, label_smoothing=0.1)
+    """
+    findings = read(source)
+    # the default of .get() or getattr() is read through the name it is assigned to, through float() and through
+    # `or`, as it is read where it stands in the call; float(SMOOTH) is the number that SMOOTH is assigned once
+    states = [(f.line, f.weight_state, f.smoothing_state, f.smoothing_default) for f in findings]
+    assert states == [
+        (9, "set", "open", 0.05),
+        (10, "set", "open", 0.0),
+        (11, "set", "open", 0.0),
+        (12, "set", "open", 0.1),
+        (13, "set", "set", None),
+        (14, "open", "set", None),
+    ]
+    assert findings[0].remark == "smoothing is 0.05 by default in this file"
+    assert findings[3].remark == "float(config.get('label_smoothing', 0.1)) is 0.1 by default in this file"
+    assert findings[5].remark == "weights is None by default in this file"
+
+
 def test_a_value_is_looked_up_where_the_call_stands():
     source = """\
         import torch.nn as nn

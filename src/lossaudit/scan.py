@@ -213,10 +213,29 @@ def _given(node: ast.expr | None, fixed: bool = False) -> _Given:
 
 
 def _branches(node: ast.expr) -> list[ast.expr]:
-    """What an expression can be where it is a conditional: `a if x else b` can be a or b."""
+    """What an expression can be: `a if x else b` and `a or b` can be a or b, and `float(a)` is a."""
     if isinstance(node, ast.IfExp):
         return _branches(node.body) + _branches(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return [branch for value in node.values for branch in _branches(value)]
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "float":
+        if len(node.args) == 1 and not node.keywords:
+            return _branches(node.args[0])
     return [node]
+
+
+def _written(node: ast.expr) -> _Given:
+    """What one written expression gives: its value, or for `x.get('name', 0.1)` and `getattr(x, 'name', 0.1)`
+    the default, which is not fixed."""
+    if isinstance(node, ast.Call):
+        func = node.func
+        get = isinstance(func, ast.Attribute) and func.attr == "get" and 1 <= len(node.args) <= 2
+        attr = isinstance(func, ast.Name) and func.id == "getattr" and 2 <= len(node.args) <= 3
+        if get or attr:
+            default = _given(node.args[-1]) if len(node.args) == (2 if get else 3) else _Given("none")
+            if default.kind in ("number", "none", "truth", "sequence"):
+                return default
+    return _given(node, fixed=True)
 
 
 def _option(call: ast.Call) -> tuple[str, _Given] | None:
@@ -316,7 +335,7 @@ class _File:
             return
         if isinstance(name, ast.Constant) and isinstance(name.value, str):
             for branch in _branches(value):
-                self.own.setdefault(id(enclosing), {}).setdefault(name.value, []).append(_given(branch, fixed=True))
+                self.own.setdefault(id(enclosing), {}).setdefault(name.value, []).append(_written(branch))
 
     def _collect(self, tree: ast.AST) -> None:
         recorded: set[int] = set()  # the targets whose value was recorded
@@ -361,7 +380,7 @@ class _File:
                         if _identifier(target) is not None:
                             recorded.add(id(target))
                             for branch in _branches(value):  # w = v if x else None gives the name v and None
-                                self._record(target, _given(branch, fixed=True))
+                                self._record(target, _written(branch))
             elif isinstance(node, ast.Call):
                 if isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument":
                     option = _option(node)
@@ -419,27 +438,22 @@ class _File:
         The kind is "number", "none", "truth" or "sequence" when the file gives one such value, "mixed" when None
         is one of several things the argument can be, and "other" for everything else.  It is certain when the
         value is written in the call or the name is assigned once to it; it is not when the value is only a
-        default: of a parameter, of an option, of `kwargs.get('x', 0.1)` or of `getattr(args, 'x', 0.1)`.
+        default: of a parameter, of an option, of `kwargs.get('x', 0.1)` or of `getattr(args, 'x', 0.1)`.  A
+        conditional, an `or` and `float()` are read through, in the call and in what a name is assigned.
         """
-        given = _given(node, fixed=True)
-        if given.kind == "other":
-            if isinstance(node, ast.Call):
-                func = node.func
-                get = isinstance(func, ast.Attribute) and func.attr == "get" and 1 <= len(node.args) <= 2
-                attr = isinstance(func, ast.Name) and func.id == "getattr" and 2 <= len(node.args) <= 3
-                if get or attr:
-                    default = _given(node.args[-1]) if len(node.args) == (2 if get else 3) else _Given("none")
-                    if default.kind in ("number", "none", "truth", "sequence"):
-                        return default.kind, default.value, False
-            if isinstance(node, ast.IfExp) and any(_given(branch).kind == "none" for branch in _branches(node)):
-                return "mixed", None, True
-            return "other", None, True
-        if given.kind != "name":
-            return given.kind, given.value, True
-        found = self.look(node)
+        found: list[_Given] = []
+        for branch in _branches(node):
+            given = _written(branch)
+            if given.kind != "name":
+                found.append(given)
+                continue
+            behind = self.look(branch)
+            if not isinstance(branch, ast.Name):  # an attribute or an entry can be given a value elsewhere
+                behind = [replace(g, fixed=False) for g in behind]
+            found.extend(behind or [_Given("other")])
         kinds = {g.kind for g in found}
         if len(kinds) == 1 and len({g.value for g in found}) == 1 and kinds <= {"number", "none", "truth", "sequence"}:
-            return found[0].kind, found[0].value, isinstance(node, ast.Name) and len(found) == 1 and found[0].fixed
+            return found[0].kind, found[0].value, len(found) == 1 and found[0].fixed
         return ("mixed" if "none" in kinds else "other"), None, True
 
     def resolve(self, func: ast.AST) -> str | None:

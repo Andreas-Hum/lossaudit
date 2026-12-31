@@ -24,7 +24,10 @@
 - The scan reads `self.register_buffer("weight", w)` as what it makes, the attribute `self.weight`. A weight that a
   module keeps in this way and whose parameter is None by default is now reported as left open; it had been read
   as set.
-- 87 tests, 30 of them for the scan.
+- The scan reads the default of `.get('name', 0.1)` or `getattr(x, 'name', 0.1)` also through the name that it
+  is assigned to, through `float(...)` and through `... or 0.0`, and says it in the note of the call. It had read
+  the default only where the `.get` stands in the call itself.
+- 88 tests, 31 of them for the scan.
 - A label on the audit page is corrected: the row of timm's `BinaryCrossEntropy` with a `pos_weight` per class and
   no smoothing now reads `BinaryCrossEntropy(smoothing=0, pos_weight=w)`. The call was measured with `smoothing=0`,
   while the default of that loss is 0.1, so the old label named another call. No number changed.
