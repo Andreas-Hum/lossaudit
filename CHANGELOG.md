@@ -29,7 +29,7 @@
   the default only where the `.get` stands in the call itself.
 - The scan reads the entries of `SimpleNamespace(...)` and of `argparse.Namespace(...)` as options with their
   defaults, as it reads the entries of a dictionary.
-- 89 tests, 32 of them for the scan.
+- 90 tests, 33 of them for the scan.
 - A label on the audit page is corrected: the row of timm's `BinaryCrossEntropy` with a `pos_weight` per class and
   no smoothing now reads `BinaryCrossEntropy(smoothing=0, pos_weight=w)`. The call was measured with `smoothing=0`,
   while the default of that loss is 0.1, so the old label named another call. No number changed.

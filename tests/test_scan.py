@@ -242,6 +242,25 @@ def test_a_value_is_looked_up_where_the_call_stands():
     assert (findings[2].weight_state, findings[2].smoothing_state) == ("set", "open")
 
 
+def test_a_parameter_is_not_followed_to_where_the_function_is_called():
+    source = """\
+        import torch.nn as nn
+
+        def make(weight, smoothing):
+            a = nn.CrossEntropyLoss(weight=weight, label_smoothing=0.1)
+            b = nn.CrossEntropyLoss(weight=weight, label_smoothing=smoothing)
+            return a, b
+
+        make(None, 0.2)
+    """
+    findings = read(source)
+    # a limit that the README states: the scan does not see what the caller gives, here no weight at all
+    assert [(f.line, f.weight_state, f.smoothing_state, f.smoothing_default) for f in findings] == [
+        (4, "set", "set", None),
+        (5, "set", "open", None),
+    ]
+
+
 def test_a_buffer_that_a_module_registers():
     source = """\
         import torch.nn as nn

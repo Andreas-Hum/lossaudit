@@ -486,8 +486,9 @@ command,
 * The scan finds the library calls in its table by the names of their arguments, and resolves a call through the
   imports of its file. It does not find a loss that a project writes itself, a copy of a library's loss inside a
   project, targets that are smoothed by hand before a weighted loss, options that are set in a configuration file
-  or on a command line, or a loss that reaches its call through a variable or a registry. It reads no values, so
-  it says nothing about the size of the effect.
+  or on a command line, or a loss that reaches its call through a variable or a registry. It does not follow a
+  parameter of a function to the places where the function is called, so a weight that is such a parameter counts
+  as a value. It reads no values, so it says nothing about the size of the effect.
 * The cost grows with the number of classes. On one CPU core a check of PyTorch's weighted, smoothed cross-entropy
   took about 2 seconds at 10 classes, 18 seconds at 100 and 114 seconds at 1000 (`examples/many_classes.py`, output
   in `examples/output/many_classes.txt`; torch 2.15.0). Above 20 classes the check uses a first-order method from
@@ -517,7 +518,7 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-The 89 tests take about two minutes on one core. Ten of them compare the table of the scan with the signatures of
+The 90 tests take about two minutes on one core. Ten of them compare the table of the scan with the signatures of
 a library other than PyTorch, and are skipped where that library is not installed. [CONTRIBUTING.md][contributing]
 has the conventions, among them the two rules that keep the numbers honest: a number in this file comes from a
 saved output, and the registered files of a study are never edited. [CHANGELOG.md][changelog] lists what changed in
