@@ -1,0 +1,1006 @@
+{
+ "scan": "72b6f555140e596bb5312246dd313471b4836a0b",
+ "searches": {
+  "pytorch, Python": {
+   "files": 6676,
+   "read": 6528,
+   "could not be downloaded": 87,
+   "could not be parsed": 61,
+   "has a call": {
+    "files": 6359,
+    "contents": 5656,
+    "repositories": 4311,
+    "not forks": 4311
+   },
+   "passes both": {
+    "files": 5397,
+    "contents": 4815,
+    "repositories": 3653,
+    "not forks": 3653
+   },
+   "sets both": {
+    "files": 2665,
+    "contents": 2401,
+    "repositories": 1803,
+    "not forks": 1803
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 2665,
+     "repositories": 1803
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 563,
+     "repositories": 409
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 311,
+     "repositories": 246
+    },
+    "the weight or the smoothing is left open": {
+     "files": 1858,
+     "repositories": 1195
+    }
+   }
+  },
+  "pytorch, notebooks": {
+   "files": 1616,
+   "read": 1612,
+   "could not be downloaded": 0,
+   "could not be parsed": 4,
+   "has a call": {
+    "files": 1526,
+    "contents": 1443,
+    "repositories": 817,
+    "not forks": 817
+   },
+   "passes both": {
+    "files": 1257,
+    "contents": 1195,
+    "repositories": 642,
+    "not forks": 642
+   },
+   "sets both": {
+    "files": 830,
+    "contents": 785,
+    "repositories": 473,
+    "not forks": 473
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 830,
+     "repositories": 473
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 146,
+     "repositories": 69
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 32,
+     "repositories": 15
+    },
+    "the weight or the smoothing is left open": {
+     "files": 249,
+     "repositories": 85
+    }
+   }
+  },
+  "keras-categorical, Python": {
+   "files": 763,
+   "read": 759,
+   "could not be downloaded": 4,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 224,
+    "contents": 90,
+    "repositories": 164,
+    "not forks": 164
+   },
+   "passes both": {
+    "files": 16,
+    "contents": 14,
+    "repositories": 6,
+    "not forks": 6
+   },
+   "sets both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 16,
+     "repositories": 6
+    }
+   }
+  },
+  "keras-categorical, notebooks": {
+   "files": 292,
+   "read": 292,
+   "could not be downloaded": 0,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 269,
+    "contents": 131,
+    "repositories": 26,
+    "not forks": 26
+   },
+   "passes both": {
+    "files": 5,
+    "contents": 5,
+    "repositories": 2,
+    "not forks": 2
+   },
+   "sets both": {
+    "files": 5,
+    "contents": 5,
+    "repositories": 2,
+    "not forks": 2
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 5,
+     "repositories": 2
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "keras-binary, Python": {
+   "files": 601,
+   "read": 598,
+   "could not be downloaded": 3,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 188,
+    "contents": 42,
+    "repositories": 177,
+    "not forks": 177
+   },
+   "passes both": {
+    "files": 15,
+    "contents": 13,
+    "repositories": 13,
+    "not forks": 13
+   },
+   "sets both": {
+    "files": 4,
+    "contents": 4,
+    "repositories": 4,
+    "not forks": 4
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 4,
+     "repositories": 4
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 1,
+     "repositories": 1
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 1,
+     "repositories": 1
+    },
+    "the weight or the smoothing is left open": {
+     "files": 9,
+     "repositories": 7
+    }
+   }
+  },
+  "keras-binary, notebooks": {
+   "files": 34,
+   "read": 34,
+   "could not be downloaded": 0,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 32,
+    "contents": 20,
+    "repositories": 10,
+    "not forks": 10
+   },
+   "passes both": {
+    "files": 4,
+    "contents": 4,
+    "repositories": 2,
+    "not forks": 2
+   },
+   "sets both": {
+    "files": 4,
+    "contents": 4,
+    "repositories": 2,
+    "not forks": 2
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 4,
+     "repositories": 2
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "timm, Python": {
+   "files": 292,
+   "read": 288,
+   "could not be downloaded": 4,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 228,
+    "contents": 150,
+    "repositories": 117,
+    "not forks": 117
+   },
+   "passes both": {
+    "files": 208,
+    "contents": 142,
+    "repositories": 116,
+    "not forks": 116
+   },
+   "sets both": {
+    "files": 6,
+    "contents": 6,
+    "repositories": 6,
+    "not forks": 6
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 6,
+     "repositories": 6
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 1,
+     "repositories": 1
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 201,
+     "repositories": 109
+    }
+   }
+  },
+  "timm, notebooks": {
+   "files": 8,
+   "read": 8,
+   "could not be downloaded": 0,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 1,
+    "contents": 1,
+    "repositories": 1,
+    "not forks": 1
+   },
+   "passes both": {
+    "files": 1,
+    "contents": 1,
+    "repositories": 1,
+    "not forks": 1
+   },
+   "sets both": {
+    "files": 1,
+    "contents": 1,
+    "repositories": 1,
+    "not forks": 1
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 1,
+     "repositories": 1
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "timm-factory, Python": {
+   "files": 15,
+   "read": 12,
+   "could not be downloaded": 3,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 2,
+    "contents": 2,
+    "repositories": 2,
+    "not forks": 2
+   },
+   "passes both": {
+    "files": 1,
+    "contents": 1,
+    "repositories": 1,
+    "not forks": 1
+   },
+   "sets both": {
+    "files": 1,
+    "contents": 1,
+    "repositories": 1,
+    "not forks": 1
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 1,
+     "repositories": 1
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "timm-factory, notebooks": {
+   "files": 0,
+   "read": 0,
+   "could not be downloaded": 0,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "passes both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "sets both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "monai, Python": {
+   "files": 110,
+   "read": 105,
+   "could not be downloaded": 5,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 33,
+    "contents": 32,
+    "repositories": 15,
+    "not forks": 15
+   },
+   "passes both": {
+    "files": 10,
+    "contents": 10,
+    "repositories": 2,
+    "not forks": 2
+   },
+   "sets both": {
+    "files": 8,
+    "contents": 8,
+    "repositories": 1,
+    "not forks": 1
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 8,
+     "repositories": 1
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 2,
+     "repositories": 1
+    }
+   }
+  },
+  "monai, notebooks": {
+   "files": 3,
+   "read": 3,
+   "could not be downloaded": 0,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 1,
+    "contents": 1,
+    "repositories": 1,
+    "not forks": 1
+   },
+   "passes both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "sets both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "smp, Python": {
+   "files": 343,
+   "read": 341,
+   "could not be downloaded": 2,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 30,
+    "contents": 28,
+    "repositories": 17,
+    "not forks": 17
+   },
+   "passes both": {
+    "files": 25,
+    "contents": 25,
+    "repositories": 12,
+    "not forks": 12
+   },
+   "sets both": {
+    "files": 3,
+    "contents": 3,
+    "repositories": 2,
+    "not forks": 2
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 3,
+     "repositories": 2
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 1,
+     "repositories": 1
+    },
+    "the weight or the smoothing is left open": {
+     "files": 21,
+     "repositories": 9
+    }
+   }
+  },
+  "smp, notebooks": {
+   "files": 0,
+   "read": 0,
+   "could not be downloaded": 0,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "passes both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "sets both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "mmpretrain-class, Python": {
+   "files": 182,
+   "read": 173,
+   "could not be downloaded": 8,
+   "could not be parsed": 1,
+   "has a call": {
+    "files": 84,
+    "contents": 15,
+    "repositories": 75,
+    "not forks": 75
+   },
+   "passes both": {
+    "files": 9,
+    "contents": 6,
+    "repositories": 4,
+    "not forks": 4
+   },
+   "sets both": {
+    "files": 9,
+    "contents": 6,
+    "repositories": 4,
+    "not forks": 4
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 9,
+     "repositories": 4
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "mmpretrain-class, notebooks": {
+   "files": 0,
+   "read": 0,
+   "could not be downloaded": 0,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "passes both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "sets both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "mmpretrain-label, Python": {
+   "files": 164,
+   "read": 159,
+   "could not be downloaded": 4,
+   "could not be parsed": 1,
+   "has a call": {
+    "files": 82,
+    "contents": 14,
+    "repositories": 70,
+    "not forks": 70
+   },
+   "passes both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "sets both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  },
+  "mmpretrain-label, notebooks": {
+   "files": 0,
+   "read": 0,
+   "could not be downloaded": 0,
+   "could not be parsed": 0,
+   "has a call": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "passes both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "sets both": {
+    "files": 0,
+    "contents": 0,
+    "repositories": 0,
+    "not forks": 0
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 0,
+     "repositories": 0
+    },
+    "the weight or the smoothing is left open": {
+     "files": 0,
+     "repositories": 0
+    }
+   }
+  }
+ },
+ "together": {
+  "PyTorch": {
+   "files": 8292,
+   "read": 8140,
+   "could not be downloaded": 87,
+   "could not be parsed": 65,
+   "has a call": {
+    "files": 7885,
+    "contents": 7099,
+    "repositories": 5017,
+    "not forks": 5017
+   },
+   "passes both": {
+    "files": 6654,
+    "contents": 6010,
+    "repositories": 4201,
+    "not forks": 4201
+   },
+   "sets both": {
+    "files": 3495,
+    "contents": 3186,
+    "repositories": 2221,
+    "not forks": 2221
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 3495,
+     "repositories": 2221
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 709,
+     "repositories": 464
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 343,
+     "repositories": 258
+    },
+    "the weight or the smoothing is left open": {
+     "files": 2107,
+     "repositories": 1258
+    }
+   }
+  },
+  "every search": {
+   "files": 10441,
+   "read": 10274,
+   "could not be downloaded": 100,
+   "could not be parsed": 67,
+   "has a call": {
+    "files": 8909,
+    "contents": 7604,
+    "repositories": 5534,
+    "not forks": 5534
+   },
+   "passes both": {
+    "files": 6943,
+    "contents": 6226,
+    "repositories": 4355,
+    "not forks": 4355
+   },
+   "sets both": {
+    "files": 3532,
+    "contents": 3220,
+    "repositories": 2242,
+    "not forks": 2242
+   },
+   "what the calls fix": {
+    "sets both where the call is written": {
+     "files": 3532,
+     "repositories": 2242
+    },
+    "a set weight, and a smoothing that is above zero by the file's default": {
+     "files": 711,
+     "repositories": 465
+    },
+    "a set weight, and a smoothing that is zero by the file's default": {
+     "files": 345,
+     "repositories": 260
+    },
+    "the weight or the smoothing is left open": {
+     "files": 2355,
+     "repositories": 1388
+    }
+   }
+  }
+ },
+ "dates": "2026-12-31",
+ "in forks": 0,
+ "phrase alone": {
+  "Python": [
+   [
+    62208,
+    false
+   ],
+   [
+    62208,
+    false
+   ],
+   [
+    62208,
+    false
+   ]
+  ],
+  "notebooks": [
+   [
+    15424,
+    false
+   ],
+   [
+    15424,
+    false
+   ],
+   [
+    15424,
+    false
+   ]
+  ]
+ },
+ "ranges": {
+  "pytorch, Python": {
+   "ranges of sizes": 15,
+   "asked more than once": 5,
+   "cut off at 1000 results": 0
+  },
+  "pytorch, notebooks": {
+   "ranges of sizes": 4,
+   "asked more than once": 2,
+   "cut off at 1000 results": 0
+  },
+  "keras-categorical, Python": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "keras-categorical, notebooks": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "keras-binary, Python": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "keras-binary, notebooks": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "timm, Python": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "timm, notebooks": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "timm-factory, Python": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "timm-factory, notebooks": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "monai, Python": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "monai, notebooks": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "smp, Python": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "smp, notebooks": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "mmpretrain-class, Python": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "mmpretrain-class, notebooks": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "mmpretrain-label, Python": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  },
+  "mmpretrain-label, notebooks": {
+   "ranges of sizes": 1,
+   "asked more than once": 0,
+   "cut off at 1000 results": 0
+  }
+ },
+ "checks": {
+  "the scan: sets both": {
+   "in all": 3578,
+   "read": 60,
+   "agree": 59,
+   "disagree": 1,
+   "found": {
+    "the weight is left open: it is a conditional expression with None as one branch, assigned to a name before the call": 1
+   }
+  },
+  "the scan: passes both, with something left open": {
+   "in all": 3769,
+   "read": 60,
+   "agree": 60,
+   "disagree": 0,
+   "found": {}
+  },
+  "the text match has a call and the scan has not": {
+   "in all": 587,
+   "read": 60,
+   "agree": 38,
+   "disagree": 22,
+   "found": {
+    "passes both, in a file or a notebook cell that Python cannot parse as it is written": 8,
+    "passes both, in source text that the file writes into a notebook or a script": 8,
+    "passes both, in a notebook cell that begins with a cell magic": 5,
+    "passes both, in a copy of the library's own source, which imports the loss with a relative import": 1
+   }
+  }
+ },
+ "notes": [
+  "The call of the first row that is not as the scan says has its weight written as `w if ... else None` and assigned to a name before the call. The scan reads such an expression as left open when it stands in the call itself, and read it as a set weight behind a name. The same was seen among the calls of the second row, where it leaves a call in its row but can move it between the lines of *What the calls fix*.",
+  "The calls of the third row that are not as the scan says are calls that pass both in code the scan did not read. The counts of this page do not hold them, which makes the counts lower on this side.",
+  "A call inside a class or a function that takes the weight and the smoothing as parameters is counted as left open, also where the same file fills in a weight and a smoothing above zero."
+ ]
+}

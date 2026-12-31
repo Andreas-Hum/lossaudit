@@ -9,7 +9,11 @@
   ends with status 1 when it finds such a call. A call is left out with the comment `# lossaudit: ignore`.
 - The one call in `lossaudit.fixes` that hands a weight and a smoothing to PyTorch, taken only when one of the two
   is off, carries that comment.
-- 81 tests, 26 of them for the scan.
+- A survey of public code with the scan: `survey/survey.py` asks GitHub's code search for files that call the
+  losses of the scan, reads each file with the scan and writes `survey/README.md`, with a check of 180 calls that
+  were read one by one in their files. The README gives its main counts, and two tests tie the README and the
+  page to `survey/results.json`.
+- 83 tests, 26 of them for the scan.
 - A label on the audit page is corrected: the row of timm's `BinaryCrossEntropy` with a `pos_weight` per class and
   no smoothing now reads `BinaryCrossEntropy(smoothing=0, pos_weight=w)`. The call was measured with `smoothing=0`,
   while the default of that loss is 0.1, so the old label named another call. No number changed.

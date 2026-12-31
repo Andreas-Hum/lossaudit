@@ -69,6 +69,8 @@ the effect and the fix in trained networks.
   1/weight, which keeps the decision at every weight ratio.
 - **A scan of your code.** `lossaudit scan` reads Python files and notebooks without running them and lists the
   calls that pass a class weight and label smoothing to the same loss.
+- **Found in public code.** In a [survey][survey] of public files on GitHub, 3532 files in 2242 repositories set a
+  class weight and a label smoothing above zero in one call.
 - **Checked in trained networks.** In a study on two real multi-label data sets, five predictions were written down
   before the test splits were evaluated. All five held in every seed (96 of 96 parts).
 - **Tested against mathematics.** The tests compare the package with closed forms and with PyTorch's own losses,
@@ -336,6 +338,20 @@ option whose default is 0.1. A call with one of the two switched off is not list
 values, so it cannot tell weights that are nearly equal from weights that differ a hundredfold; `lossaudit check`
 measures what a loss with given weights asks for.
 
+## How common it is in public code
+
+The scan was run over the public files that GitHub's code search returned on 2026-12-31 for the losses it knows. Of
+10441 files, 6943 hold a call that passes a class weight and label smoothing to the same loss, and in 3532 files of
+2242 repositories both are set where the call is written: a weight that is a value and a smoothing above zero. 3495 of
+these files come from the search for PyTorch's `CrossEntropyLoss`. Of 60 such calls drawn at random and read one by
+one, 59 are as the scan says. The scan also misses calls, in code that it cannot parse and in notebook cells that
+begin with a cell magic, which makes the counts lower.
+
+[`survey/README.md`][survey] has the counts for each library, the checks and the limits, and `survey/survey.py` is the
+script that wrote it. The main limits: the counts are lower bounds for the phrases that were searched, a public file
+is often an exercise or a course project and not a deployed model, and a call does not show how large its weights are,
+on which the size of the effect depends.
+
 ## In your test suite
 
 A check is one function call, so it fits in a test. Assert that the loss you train with keeps the decision, and pass
@@ -441,7 +457,7 @@ call that is meant as it stands is left out when one of its lines carries the co
 command,
 `lossaudit` (or `python -m lossaudit`) prints a short tour, computed on the spot (saved in
 `examples/output/tour.txt`). The type hints are checked with mypy and shipped with the package (`py.typed`).
-`examples/`, `audit/`, `studies/` and `docs/` are not part of the installed package.
+`examples/`, `audit/`, `studies/`, `survey/` and `docs/` are not part of the installed package.
 
 ## Limits
 
@@ -453,8 +469,9 @@ command,
   10). It is severe at large ratios, which inverse-frequency weights reach on strongly imbalanced data, above all
   with two classes or with one logit per label.
 * The share of changed decisions is over random label distributions, not over the inputs of a real task.
-* How often the two options are set together in practice is not known. No survey of training configurations was
-  made.
+* How often the two options are set together is known for public code only, from one survey whose counts are
+  lower bounds for the phrases it searched. It does not show how large the weights are, and nothing is known about
+  code that is not public.
 * At the minimiser the ranking of inputs is not affected, and in the study it changed little. So a threshold
   tuned per label on validation data should compensate for most of the one-logit case. That was not tested.
 * The check is numerical. "Keeps the decision" is a statement about the sampled label distributions and the certain
@@ -487,7 +504,8 @@ Studying a loss through its minimiser is classical: proper scoring rules, classi
 Jordan and McAuliffe, 2006; Tewari and Bartlett, 2007) and cost-sensitive decision thresholds (Elkan, 2001). Label
 smoothing is from Szegedy et al. (2016), and logit adjustment for long-tailed data from Menon et al. (2021). This
 package adds a check that runs on your own loss, the observation that one pattern recurs in seven libraries, an
-audit of 116 loss calls, the fix as drop-in functions, and a scan that finds the pattern in source code.
+audit of 116 loss calls, the fix as drop-in functions, a scan that finds the pattern in source code, and a count
+of how often public code has it.
 
 ## Development
 
@@ -499,7 +517,7 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-The 81 tests take about two minutes on one core. Ten of them compare the table of the scan with the signatures of
+The 83 tests take about two minutes on one core. Ten of them compare the table of the scan with the signatures of
 a library other than PyTorch, and are skipped where that library is not installed. [CONTRIBUTING.md][contributing]
 has the conventions, among them the two rules that keep the numbers honest: a number in this file comes from a
 saved output, and the registered files of a study are never edited. [CHANGELOG.md][changelog] lists what changed in
@@ -531,3 +549,4 @@ If you use lossaudit or its findings, please cite it. GitHub's "Cite this reposi
 [citation]: https://github.com/Andreas-Hum/lossaudit/blob/main/CITATION.cff
 [contributing]: https://github.com/Andreas-Hum/lossaudit/blob/main/CONTRIBUTING.md
 [licence]: https://github.com/Andreas-Hum/lossaudit/blob/main/LICENSE
+[survey]: https://github.com/Andreas-Hum/lossaudit/blob/main/survey/README.md

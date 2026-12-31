@@ -4,6 +4,7 @@ code on GitHub with `lossaudit.scan`, behind `survey/README.md`.
     python survey/survey.py search     ask GitHub's code search for the candidate files (about 10 requests a minute)
     python survey/survey.py fetch      download each candidate at the commit that the search indexed
     python survey/survey.py report     scan the files, count, and write survey/README.md and survey/results.json
+    python survey/survey.py page       write the page again from results.json and the notes of validation.json
 
 `search` needs the GitHub command-line tool `gh`, signed in, because the code search does not answer anonymous
 requests.  The lists of files and the files themselves are kept in `survey/data/`, which is not part of the
@@ -47,6 +48,11 @@ reads in full: the search for `SoftBCEWithLogitsLoss` (343 files) and the PyTorc
 been read as a value.  The numbers of results that the code search reports had also been looked at for other
 phrasings.  The function `cross_entropy` and calls that name `label_smoothing` first have no search of their own,
 to keep the number of requests small; the page names this as a limit.
+
+What was changed after the run.  Only how the page reports: the paragraph on the checks says what was asked of
+each call, a table gives what the reading found for the calls that are not as the scan says, a cell names the
+repositories that are not forks only when a search returns forks, and the step `page` was added.  The searches,
+the downloads, the counts and the draw are as they were run.
 """
 
 import argparse
@@ -63,7 +69,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
-from importlib import metadata
 from pathlib import Path
 
 from lossaudit.scan import LOSSES, scan_source
@@ -526,10 +531,11 @@ def listing(data, rows, drawn):
 # ------------------------------------------------------------------------------------------- the page
 
 
-def cell(count):
+def cell(count, forks):
     if not count["files"]:
         return "0"
-    return f"{count['files']} ({count['contents']}; {count['repositories']}, {count['not forks']})"
+    apart = f", {count['not forks']}" if forks else ""
+    return f"{count['files']} ({count['contents']}; {count['repositories']}{apart})"
 
 
 def paragraph(*sentences):
@@ -542,18 +548,29 @@ def bullets(texts):
 
 def page(results):
     every = results["together"]["every search"]
-    counted = [count for count, _ in results["phrase alone"]["Python"]]
-    pytorch = results["searches"]["pytorch, Python"]
+    forks = bool(results["in forks"])
+    proportion = []
+    for language, noun in (("Python", "Python files"), ("notebooks", "notebooks")):
+        counted = sorted({count for count, _ in results["phrase alone"][language]})
+        found = results["searches"][f"pytorch, {language}"]
+        number = f"{counted[0]}" if len(counted) == 1 else f"between {counted[0]} and {counted[-1]}"
+        proportion.append(
+            f"For the phrase `{COUNTED.strip(chr(34))}` alone the code search reported {number} {noun} in "
+            f"{len(results['phrase alone'][language])} requests; the search with `label_smoothing` returned "
+            f"{found['files']}, and in {found['passes both']['files']} of them a call passes both and in "
+            f"{found['sets both']['files']} a call sets both."
+        )
     parts = [
         "# How often do public projects pass a class weight and label smoothing to the same loss?",
         paragraph(
-            f"Written by `survey/survey.py report` with lossaudit {results['lossaudit']}; no count on this page is",
-            "typed by hand. The rules are at the top of the script and were committed before the survey was run.",
-            f"The searches were made on {results['dates']}.",
+            "Written by `survey/survey.py report`; no count on this page is typed by hand. The rules are at the top",
+            "of the script and were committed before the survey was run.",
+            f"The searches were made on {results['dates']}, and the files were read by `src/lossaudit/scan.py` with",
+            f"the git hash `{results['scan'][:12]}`.",
         ),
         "## Counts",
         paragraph(
-            "Each cell reads: files (distinct contents; repositories, of which not forks).",
+            "Each cell reads: files (distinct contents; repositories" + (", of which not forks)." if forks else ")."),
             "A file *passes both* when a call has a weight and a smoothing of which neither is switched off,",
             "and *sets both* when the smoothing is a number above zero and the weight is a value where the call is",
             "written.",
@@ -567,12 +584,14 @@ def page(results):
         search, language = name.split(", ")
         table.append(
             f"| {', '.join(SEARCHES[search][0])} | `{SEARCHES[search][1]}` | {language} | {row['files']} | "
-            f"{row['read']} | {cell(row['has a call'])} | {cell(row['passes both'])} | {cell(row['sets both'])} |"
+            f"{row['read']} | {cell(row['has a call'], forks)} | {cell(row['passes both'], forks)} | "
+            f"{cell(row['sets both'], forks)} |"
         )
     for name, row in results["together"].items():
         table.append(
             f"| **{name[0].upper() + name[1:]}** | | both | {row['files']} | {row['read']} | "
-            f"{cell(row['has a call'])} | {cell(row['passes both'])} | {cell(row['sets both'])} |"
+            f"{cell(row['has a call'], forks)} | {cell(row['passes both'], forks)} | "
+            f"{cell(row['sets both'], forks)} |"
         )
     parts += [
         "\n".join(table),
@@ -580,6 +599,9 @@ def page(results):
             f"Of the {every['files']} files, {every['could not be downloaded']} could not be downloaded at the indexed",
             f"commit and {every['could not be parsed']} could not be parsed.",
             "A file that several searches return is counted once in the last row.",
+            "None of the files is in a fork: the code search returned none."
+            if not results["in forks"]
+            else f"{results['in forks']} of the files are in forks.",
         ),
         "## What the calls fix",
         paragraph(
@@ -594,12 +616,7 @@ def page(results):
     parts += [
         "\n".join(table),
         "## In proportion",
-        paragraph(
-            f"For the phrase `{COUNTED.strip(chr(34))}` alone the code search reported between {min(counted)} and",
-            f"{max(counted)} Python files in {len(counted)} requests. That number is GitHub's own estimate.",
-            f"The search with `label_smoothing` returned {pytorch['files']} Python files,",
-            f"and in {pytorch['passes both']['files']} of them a call passes both.",
-        ),
+        paragraph(*proportion, "The number for the phrase alone is GitHub's own estimate."),
         "## Checks on the scan",
     ]
     table = ["| Read one by one | In all | Read | As the scan says | Not as the scan says |", "|---|---|---|---|---|"]
@@ -611,12 +628,22 @@ def page(results):
     parts += [
         "\n".join(table),
         paragraph(
-            "For the first two rows the question was whether the call is a call of the library's loss that passes a",
-            "weight and a smoothing as the scan says. For the third row the question was whether the scan was right",
-            "to leave the call out, because one of the two is switched off or because the name is not the library's",
-            "loss in that file. The calls are drawn at random with a fixed seed, each distinct content once.",
+            "The calls are drawn at random with a fixed seed, each distinct content once, and each was read in its",
+            "file. For the first two rows the question was whether the call is a call of the library's loss and",
+            "belongs in the row where the scan puts it: both set where the call is written, or both passed with",
+            "something left open. The lines of the table *What the calls fix* below its first were not checked one",
+            "by one. For the third row the question was whether the scan was right to leave the call out: because",
+            "one of the two is switched off, or because the text is not a call of the library's loss (a function of",
+            "the same name in another library, a class of the project's own, a comment, a docstring).",
         ),
     ]
+    found = [(name, what, count) for name, check in results["checks"].items() for what, count in check["found"].items()]
+    if found:
+        table = ["| Not as the scan says | Calls | What the file shows |", "|---|---|---|"]
+        table += [
+            f"| {name[0].upper() + name[1:]} | {count} | {what[0].upper() + what[1:]} |" for name, what, count in found
+        ]
+        parts.append("\n".join(table))
     if results["notes"]:
         parts.append(bullets(results["notes"]))
     ranges = [
@@ -644,7 +671,7 @@ def report(data):
     rows = read_files(data)
     (data / "rows.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
     counted = [counted_calls(row) for row in rows]
-    results = {"lossaudit": metadata.version("lossaudit"), "searches": {}, "together": {}}
+    results = {"scan": git_hash(Path(scan_source.__code__.co_filename).read_bytes()), "searches": {}, "together": {}}
     results["dates"] = " and ".join(sorted({record["date"] for record in records(data)}))
     for name in SEARCHES:
         for language in LANGUAGES:
@@ -652,6 +679,7 @@ def report(data):
             results["searches"][f"{name}, {language}"] = summary(chosen)
     results["together"]["PyTorch"] = summary(once([row for row in counted if row["search"] == "pytorch"]))
     results["together"]["every search"] = summary(once(counted))
+    results["in forks"] = sum(row["fork"] for row in once(counted))
     results["phrase alone"] = json.loads((data / "counted.json").read_text())
     results["ranges"] = {
         f"{record['search']}, {record['language']}": {
@@ -675,6 +703,7 @@ def report(data):
             "read": sum(verdict is not None for verdict in given),
             "agree": sum(verdict == RIGHT for verdict in given),
             "disagree": sum(verdict not in (None, RIGHT) for verdict in given),
+            "found": dict(Counter(verdict for verdict in given if verdict not in (None, RIGHT)).most_common()),
         }
     results["notes"] = validation["notes"]
 
@@ -683,9 +712,17 @@ def report(data):
     print(page(results))
 
 
+def rewrite():
+    """The page again from the saved results, with the notes of validation.json as they now are.  Needs no data."""
+    results = json.loads((HERE / "results.json").read_text())
+    results["notes"] = json.loads((HERE / "validation.json").read_text())["notes"]
+    (HERE / "results.json").write_text(json.dumps(results, indent=1) + "\n")
+    (HERE / "README.md").write_text(page(results))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=["search", "fetch", "report"])
+    parser.add_argument("step", choices=["search", "fetch", "report", "page"])
     parser.add_argument("--data", type=Path, default=HERE / "data", help="where the lists and the files are kept")
     parser.add_argument("--only", nargs="*", help="only these searches (for a trial)")
     parser.add_argument("--sizes", type=int, nargs=2, default=[0, LARGEST], help="only these file sizes (for a trial)")
@@ -695,8 +732,10 @@ def main():
         search(args.data, args.only, *args.sizes)
     elif args.step == "fetch":
         fetch(args.data, args.workers)
-    else:
+    elif args.step == "report":
         report(args.data)
+    else:
+        rewrite()
 
 
 if __name__ == "__main__":
