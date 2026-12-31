@@ -212,6 +212,13 @@ def _given(node: ast.expr | None, fixed: bool = False) -> _Given:
     return _Given("other")
 
 
+def _branches(node: ast.expr) -> list[ast.expr]:
+    """What an expression can be where it is a conditional: `a if x else b` can be a or b."""
+    if isinstance(node, ast.IfExp):
+        return _branches(node.body) + _branches(node.orelse)
+    return [node]
+
+
 def _option(call: ast.Call) -> tuple[str, _Given] | None:
     """The name and the default of an option that `add_argument` defines."""
     flags = [a.value for a in call.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
@@ -340,7 +347,8 @@ class _File:
                     for target, value in pairs:
                         if _identifier(target) is not None:
                             recorded.add(id(target))
-                            self._record(target, _given(value, fixed=True))
+                            for branch in _branches(value):  # w = v if x else None gives the name v and None
+                                self._record(target, _given(branch, fixed=True))
             elif isinstance(node, ast.Call):
                 if isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument":
                     option = _option(node)
@@ -408,7 +416,7 @@ class _File:
                     default = _given(node.args[-1]) if len(node.args) == (2 if get else 3) else _Given("none")
                     if default.kind in ("number", "none", "truth", "sequence"):
                         return default.kind, default.value, False
-            if isinstance(node, ast.IfExp) and "none" in (_given(node.body).kind, _given(node.orelse).kind):
+            if isinstance(node, ast.IfExp) and any(_given(branch).kind == "none" for branch in _branches(node)):
                 return "mixed", None, True
             return "other", None, True
         if given.kind != "name":

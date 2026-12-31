@@ -114,6 +114,46 @@ def test_values_that_the_file_leaves_open():
     assert str(findings[1]).endswith("\n    note: args.label_smoothing is 0.1 by default in this file")
 
 
+def test_a_weight_that_can_be_none_behind_a_name():
+    source = """\
+        import torch.nn as nn
+
+        balanced = w if args.balanced else None
+        moved = CLASS_WEIGHTS.to(device) if CLASS_WEIGHTS is not None else None
+        nested = w if first else (v if second else None)
+        either = w if first else v
+
+        a = nn.CrossEntropyLoss(weight=balanced, label_smoothing=0.1)
+        b = nn.CrossEntropyLoss(weight=moved, label_smoothing=0.1)
+        c = nn.CrossEntropyLoss(weight=nested, label_smoothing=0.1)
+        d = nn.CrossEntropyLoss(weight=either, label_smoothing=0.1)
+        e = nn.CrossEntropyLoss(weight=w if first else (v if second else None), label_smoothing=0.1)
+
+
+        class Criterion(nn.Module):
+            def __init__(self, class_weights=None):
+                super().__init__()
+                self.class_weights = class_weights
+
+            def forward(self, scores, labels):
+                weights = self.class_weights.to(scores.device) if self.class_weights is not None else None
+                return nn.functional.cross_entropy(scores, labels, weight=weights, label_smoothing=0.1)
+    """
+    findings = read(source)
+    # a conditional with None as one branch can be None, whether it is written in the call or assigned to a name that
+    # the call reads; in line 11 both branches are values
+    assert [(finding.line, finding.weight_state, finding.sets_both) for finding in findings] == [
+        (8, "open", False),
+        (9, "open", False),
+        (10, "open", False),
+        (11, "set", True),
+        (12, "open", False),
+        (22, "open", False),
+    ]
+    assert findings[0].remark == "balanced can be None"
+    assert findings[5].remark == "weights can be None"
+
+
 def test_a_value_is_looked_up_where_the_call_stands():
     source = """\
         import torch.nn as nn
