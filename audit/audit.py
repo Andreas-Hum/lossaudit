@@ -467,7 +467,7 @@ def timm():
 
     classes(lib, "BinaryCrossEntropy(smoothing=0.1) on class indices", one_per_class(EPS))
     classes(lib, "BinaryCrossEntropy(smoothing=0.1, pos_weight=20) on class indices", one_per_class(EPS, 20.0))
-    classes(lib, "BinaryCrossEntropy(pos_weight=w) on class indices", one_per_class(0.0), "w", why=ODDS)
+    classes(lib, "BinaryCrossEntropy(smoothing=0, pos_weight=w) on class indices", one_per_class(0.0), "w", why=ODDS)
     classes(
         lib, "BinaryCrossEntropy(smoothing=0.1, pos_weight=w) on class indices", one_per_class(EPS), "w", why=WEIGHT
     )

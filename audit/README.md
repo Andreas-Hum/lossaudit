@@ -8,7 +8,7 @@ The page is written by [`audit.py`](audit.py), which gives every call to `lossau
 `lossaudit.flip_ratio`, or to `lossaudit.check_binary`.  Nothing on it is typed by hand: to change it, change
 the script and run it again.
 
-Versions: lossaudit 0.1.0, torch 2.15.0+cpu, torchvision 0.29.2+cpu, keras 3.16.0, timm 1.0.32, monai 1.6.2, segmentation-models-pytorch 0.6.0, pytorch-toolbelt 0.8.0, mmpretrain 1.2.0.  The run took under 5 minutes on one CPU core.
+Versions: lossaudit 0.1.0, torch 2.15.0+cpu, torchvision 0.29.2+cpu, keras 3.16.0, timm 1.0.32, monai 1.6.2, segmentation-models-pytorch 0.6.0, pytorch-toolbelt 0.8.0, mmpretrain 1.2.0.  The run took under 4 minutes on one CPU core.
 
 ## Summary
 
@@ -164,7 +164,7 @@ Installed: timm 1.0.32.
 | `AsymmetricLossSingleLabel(gamma_pos=1, gamma_neg=4, eps=0.1)` | the most probable class | 0.0% | 0.0% | keep their class | no | keeps |  |
 | `BinaryCrossEntropy(smoothing=0.1) on class indices` | the most probable class | 0.0% | 0.0% | keep their class | no | keeps |  |
 | `BinaryCrossEntropy(smoothing=0.1, pos_weight=20) on class indices` | the most probable class | 0.0% | 0.0% | keep their class | no | keeps |  |
-| `BinaryCrossEntropy(pos_weight=w) on class indices` | the largest `w[k] * p[k]` | 11.2% | 6.3% | keep their class | no | **changes** | one logit per class: the weights act on the odds of each class |
+| `BinaryCrossEntropy(smoothing=0, pos_weight=w) on class indices` | the largest `w[k] * p[k]` | 11.2% | 6.3% | keep their class | no | **changes** | one logit per class: the weights act on the odds of each class |
 | `BinaryCrossEntropy(smoothing=0.1, pos_weight=w) on class indices` | the largest `w[k] * p[k]` | 8.5% | 4.4% | flip once the weight ratio passes 406 (3 classes) and 1001 (10 classes) | no | **changes** | a weight multiplies labels that carry smoothing mass |
 
 Checked in single precision, because the call computes in single precision inside: `PolyCrossEntropy(epsilon=2, smoothing=0)`, `PolyCrossEntropy(epsilon=2, smoothing=0.1)`, `PolyCrossEntropy(epsilon=-1, smoothing=0)`, `PolyCrossEntropy(epsilon=-1, smoothing=0.1)`.

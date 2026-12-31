@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A label on the audit page is corrected: the row of timm's `BinaryCrossEntropy` with a `pos_weight` per class and
+  no smoothing now reads `BinaryCrossEntropy(smoothing=0, pos_weight=w)`. The call was measured with `smoothing=0`,
+  while the default of that loss is 0.1, so the old label named another call. No number changed.
+
 ## 0.1.0 (2026-12-30)
 
 The first version.

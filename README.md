@@ -236,9 +236,9 @@ What the page adds to the finding:
   whole term of a class and do not lead to the weighted decision. In the first the decision stays the most probable
   class, as without the weights. In the second it differs from the most probable class at 50.1% of the label
   distributions at 3 classes and at 83.0% at 10.
-- With a `pos_weight` per class, timm's `BinaryCrossEntropy` on class indices picks the class with the largest
-  `w[k] * p[k] / (1 - p[k])`. That is another class than the one with the largest `w[k] * p[k]` at 11.2% of the label
-  distributions at 3 classes and at 6.3% at 10.
+- With a `pos_weight` per class and `smoothing=0` (its default is 0.1), timm's `BinaryCrossEntropy` on class indices
+  picks the class with the largest `w[k] * p[k] / (1 - p[k])`. That is another class than the one with the largest
+  `w[k] * p[k]` at 11.2% of the label distributions at 3 classes and at 6.3% at 10.
 - Among the 86 calls that keep the decision are softmax cross-entropy with class weights alone and with label
   smoothing alone, one-logit cross-entropy with a `pos_weight` alone and one-logit focal losses with an `alpha`
   alone, in every library that has them. Label smoothing with `class_weight` in Keras `fit()` keeps it as well:
