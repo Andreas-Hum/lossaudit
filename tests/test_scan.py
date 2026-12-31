@@ -186,6 +186,42 @@ def test_a_value_is_looked_up_where_the_call_stands():
     assert (findings[2].weight_state, findings[2].smoothing_state) == ("set", "open")
 
 
+def test_a_buffer_that_a_module_registers():
+    source = """\
+        import torch.nn as nn
+        import torch.nn.functional as F
+
+
+        class Balanced(nn.Module):
+            def __init__(self, class_weights=None, smoothing=0.1):
+                super().__init__()
+                self.register_buffer("class_weights", class_weights)
+                self.smoothing = smoothing
+
+            def forward(self, scores, labels):
+                return F.cross_entropy(scores, labels, weight=self.class_weights, label_smoothing=self.smoothing)
+
+
+        class Weighted(nn.Module):
+            def __init__(self, counts):
+                super().__init__()
+                self.register_buffer(name="class_weights", tensor=1.0 / counts, persistent=False)
+
+            def forward(self, scores, labels):
+                return F.cross_entropy(scores, labels, weight=self.class_weights, label_smoothing=0.1)
+    """
+    findings = read(source)
+    # register_buffer("name", value) makes self.name.  In the first class the value is a parameter whose default is
+    # None, in the second it is computed
+    assert [(finding.line, finding.weight_state, finding.smoothing_state) for finding in findings] == [
+        (12, "open", "open"),
+        (21, "set", "set"),
+    ]
+    assert findings[0].remark == (
+        "self.smoothing is 0.1 by default in this file; self.class_weights is None by default in this file"
+    )
+
+
 def test_a_name_is_resolved_through_the_imports():
     renamed = """\
         from functools import partial

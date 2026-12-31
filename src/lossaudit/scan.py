@@ -305,6 +305,19 @@ class _File:
         else:
             self.loose.setdefault(name, []).append(given)
 
+    def _buffer(self, call: ast.Call) -> None:
+        """`self.register_buffer("weight", w)` in a module makes `self.weight`."""
+        arguments = dict(zip(("name", "tensor"), call.args, strict=False))
+        arguments.update({keyword.arg: keyword.value for keyword in call.keywords if keyword.arg})
+        name, value = arguments.get("name"), arguments.get("tensor")
+        owner = call.func.value if isinstance(call.func, ast.Attribute) else None
+        enclosing = self.scopes(call)[1]
+        if not (isinstance(owner, ast.Name) and owner.id == "self") or enclosing is None or value is None:
+            return
+        if isinstance(name, ast.Constant) and isinstance(name.value, str):
+            for branch in _branches(value):
+                self.own.setdefault(id(enclosing), {}).setdefault(name.value, []).append(_given(branch, fixed=True))
+
     def _collect(self, tree: ast.AST) -> None:
         recorded: set[int] = set()  # the targets whose value was recorded
         for node in ast.walk(tree):
@@ -358,6 +371,8 @@ class _File:
                     for keyword in node.keywords:
                         if keyword.arg:
                             self.loose.setdefault(keyword.arg, []).append(_given(keyword.value))
+                elif isinstance(node.func, ast.Attribute) and node.func.attr == "register_buffer":
+                    self._buffer(node)
             elif isinstance(node, ast.Dict):
                 for key, value in zip(node.keys, node.values, strict=True):
                     if isinstance(key, ast.Constant) and isinstance(key.value, str):

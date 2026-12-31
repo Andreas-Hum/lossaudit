@@ -21,7 +21,10 @@
 - The scan reads a script that still has the lines of a notebook for the shell or for IPython (`!pip install ...`,
   `%matplotlib inline`), as a notebook that was saved as a script has. It had refused such a file as one that
   cannot be parsed.
-- 86 tests, 29 of them for the scan.
+- The scan reads `self.register_buffer("weight", w)` as what it makes, the attribute `self.weight`. A weight that a
+  module keeps in this way and whose parameter is None by default is now reported as left open; it had been read
+  as set.
+- 87 tests, 30 of them for the scan.
 - A label on the audit page is corrected: the row of timm's `BinaryCrossEntropy` with a `pos_weight` per class and
   no smoothing now reads `BinaryCrossEntropy(smoothing=0, pos_weight=w)`. The call was measured with `smoothing=0`,
   while the default of that loss is 0.1, so the old label named another call. No number changed.
