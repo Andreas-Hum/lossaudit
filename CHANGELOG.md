@@ -18,7 +18,10 @@
   of the survey found.
 - The scan reads a notebook cell that begins with `%%writefile NAME.py` (or `%%file NAME.py`) as Python. It had
   passed such a cell over as a cell in another language.
-- 85 tests, 28 of them for the scan.
+- The scan reads a script that still has the lines of a notebook for the shell or for IPython (`!pip install ...`,
+  `%matplotlib inline`), as a notebook that was saved as a script has. It had refused such a file as one that
+  cannot be parsed.
+- 86 tests, 29 of them for the scan.
 - A label on the audit page is corrected: the row of timm's `BinaryCrossEntropy` with a `pos_weight` per class and
   no smoothing now reads `BinaryCrossEntropy(smoothing=0, pos_weight=w)`. The call was measured with `smoothing=0`,
   while the default of that loss is 0.1, so the old label named another call. No number changed.

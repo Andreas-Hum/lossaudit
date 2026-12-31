@@ -366,6 +366,25 @@ def test_a_notebook_cell_that_writes_a_python_file():
     ]
 
 
+def test_a_script_that_keeps_the_lines_of_a_notebook():
+    source = (
+        "%%writefile train.py\n"
+        "!pip install timm\n"
+        "import torch.nn as nn\n"
+        "%matplotlib inline\n"
+        "if True:\n"
+        "    !nvidia-smi\n"
+        "loss = nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)\n"
+    )
+    # a notebook that was saved as a script still has its lines for the shell and for IPython, which are not Python;
+    # they are passed over, and the call keeps its line
+    assert [(finding.line, finding.sets_both) for finding in scan_source(source, "train.py")] == [(7, True)]
+    assert [(finding.line, finding.sets_both) for finding in scan_source(source.encode(), "train.py")] == [(7, True)]
+    # a file that cannot be parsed for another reason is refused as before
+    with pytest.raises(SyntaxError):
+        scan_source("!pip install timm\ndef broken(:\n", "broken.py")
+
+
 def test_the_warnings_of_a_scanned_file_are_not_passed_on():
     # Python warns about "\s" in a string that is not raw.  That is a matter of the file, not of the scan
     source = 'import re\nimport torch.nn as nn\nspaces = re.compile("\\s+")\n' + BOTH

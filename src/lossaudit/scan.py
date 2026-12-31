@@ -590,6 +590,17 @@ def _parse(text: str | bytes) -> ast.AST | None:
         return None
 
 
+def _python_lines(text: str) -> str:
+    """The text with the lines that a notebook hands to the shell or to IPython (`!pip install ...`,
+    `%matplotlib inline`) replaced by `pass`, so that every other line keeps its number."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        stripped = line.lstrip()
+        if stripped.startswith(("%", "!")):
+            lines[i] = line[: len(line) - len(stripped)] + "pass"
+    return "\n".join(lines)
+
+
 def _python_cell(magic: str) -> bool:
     """Whether a cell that begins with this cell magic holds Python: the magic runs the cell as Python, or writes
     it to a file whose name ends in .py."""
@@ -613,26 +624,21 @@ def _cells(notebook: object) -> Iterator[str]:
             continue
         source = cell.get("source", cell.get("input", ""))
         text = "".join(str(part) for part in source) if isinstance(source, list) else str(source)
-        lines = text.split("\n")
-        first = next((line.strip() for line in lines if line.strip()), "")
+        first = next((line.strip() for line in text.split("\n") if line.strip()), "")
         if first.startswith("%%") and not _python_cell(first):
             yield ""  # a cell in another language keeps its number
             continue
-        for i, line in enumerate(lines):
-            stripped = line.lstrip()
-            if stripped.startswith(("%", "!")):
-                lines[i] = line[: len(line) - len(stripped)] + "pass"
-        yield "\n".join(lines)
+        yield _python_lines(text)
 
 
 def _units(text: str | bytes, notebook: bool) -> list[_Unit] | None:
     """The parsed pieces of a file, or None when nothing of it could be parsed."""
     if not notebook:
-        tree = _parse(text)
-        if tree is None:
-            return None
         decoded = text.decode("utf-8", errors="replace") if isinstance(text, bytes) else text
-        return [_Unit(tree, decoded.splitlines())]
+        tree = _parse(text)
+        if tree is None:  # a notebook that was saved as a script keeps its lines for the shell
+            tree = _parse(_python_lines(decoded))
+        return None if tree is None else [_Unit(tree, decoded.splitlines())]
     try:
         loaded = json.loads(text)
     except (ValueError, RecursionError):

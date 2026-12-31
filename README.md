@@ -517,7 +517,7 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-The 85 tests take about two minutes on one core. Ten of them compare the table of the scan with the signatures of
+The 86 tests take about two minutes on one core. Ten of them compare the table of the scan with the signatures of
 a library other than PyTorch, and are skipped where that library is not installed. [CONTRIBUTING.md][contributing]
 has the conventions, among them the two rules that keep the numbers honest: a number in this file comes from a
 saved output, and the registered files of a study are never edited. [CHANGELOG.md][changelog] lists what changed in
