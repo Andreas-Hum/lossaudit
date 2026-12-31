@@ -12,7 +12,8 @@
 - A survey of public code with the scan: `survey/survey.py` asks GitHub's code search for files that call the
   losses of the scan, reads each file with the scan and writes `survey/README.md`, with a check of 180 calls that
   were read one by one in their files. The README gives its main counts, and two tests tie the README and the
-  page to `survey/results.json`.
+  page to `survey/results.json`. A note on the page says what was corrected in the scan after the survey; its
+  counts are those of the scan as it was run.
 - The scan reads a weight that is assigned as `w if ... else None` and passed by its name as left open, as it
   already did where the conditional stands in the call itself. It had read such a weight as set, which the check
   of the survey found.

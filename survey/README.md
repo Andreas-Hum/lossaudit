@@ -87,6 +87,14 @@ to leave the call out: because one of the two is switched off, or because the te
   counts of this page do not hold them, which makes the counts lower on this side.
 - A call inside a class or a function that takes the weight and the smoothing as parameters is counted as left open,
   also where the same file fills in a weight and a smoothing above zero.
+- After the survey the scan was corrected for what this reading found and a file lets it read: a conditional with None
+  as one branch behind a name, a weight that a module registers as a buffer, a value or a default behind a name,
+  inside `float()` or before `or`, options that are kept in a namespace, a notebook cell that writes a Python file,
+  and a script that keeps the shell lines of a notebook. It still does not read a call in source text that a file
+  writes out as a string, in a file or a cell that Python cannot parse, under a cell magic that it does not know, or
+  in a copy of a library's own source, and it does not follow a parameter of a function to the places where the
+  function is called. The counts of this page are those of the scan as it was run, with the hash given at the top, and
+  were not computed again.
 
 ## Limits
 

@@ -344,8 +344,9 @@ The scan was run over the public files that GitHub's code search returned on 202
 10441 files, 6943 hold a call that passes a class weight and label smoothing to the same loss, and in 3532 files of
 2242 repositories both are set where the call is written: a weight that is a value and a smoothing above zero. 3495 of
 these files come from the search for PyTorch's `CrossEntropyLoss`. Of 60 such calls drawn at random and read one by
-one, 59 are as the scan says. The scan also misses calls, in code that it cannot parse and in notebook cells that
-begin with a cell magic, which makes the counts lower.
+one, 59 are as the scan says. The scan as it was run also missed calls, in code that it could not parse and in
+notebook cells that begin with a cell magic, which makes the counts lower. Part of what the reading found was
+corrected in the scan afterwards; the counts are those of the scan as it was run.
 
 [`survey/README.md`][survey] has the counts for each library, the checks and the limits, and `survey/survey.py` is the
 script that wrote it. The main limits: the counts are lower bounds for the phrases that were searched, a public file
