@@ -22,6 +22,7 @@
   <a href="#the-finding">The finding</a> ·
   <a href="#what-common-losses-ask-for">The audit</a> ·
   <a href="#the-fix">The fix</a> ·
+  <a href="#find-it-in-your-code">Scan your code</a> ·
   <a href="#in-your-test-suite">In your tests</a> ·
   <a href="#does-it-show-in-a-trained-model">Trained models</a> ·
   <a href="#what-is-in-the-package">What is in the package</a> ·
@@ -66,6 +67,8 @@ the effect and the fix in trained networks.
   classification losses from eight libraries. 86 keep the intended decision and 30 change it, each with its reason.
 - **A drop-in fix.** The functions in `lossaudit.fixes` are called like their PyTorch namesakes and smooth towards
   1/weight, which keeps the decision at every weight ratio.
+- **A scan of your code.** `lossaudit scan` reads Python files and notebooks without running them and lists the
+  calls that pass a class weight and label smoothing to the same loss.
 - **Checked in trained networks.** In a study on two real multi-label data sets, five predictions were written down
   before the test splits were evaluated. All five held in every seed (96 of 96 parts).
 - **Tested against mathematics.** The tests compare the package with closed forms and with PyTorch's own losses,
@@ -280,6 +283,57 @@ The functions take the keyword arguments of their PyTorch namesakes (class-index
 one-logit loss gains `label_smoothing`, which PyTorch's does not have. Without weights, or without smoothing, they
 return what PyTorch returns.
 
+## Find it in your code
+
+`lossaudit scan` reads source code and lists the calls that pass a class weight and label smoothing to the same
+loss. It parses the files and runs nothing, so it works on a project whose dependencies are not installed:
+
+```sh
+lossaudit scan examples/quickstart.py
+```
+
+```
+examples/quickstart.py:10: torch.nn.CrossEntropyLoss sets weight and label_smoothing together
+    library = torch.nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)
+
+1 call in 1 of 1 file passes a class weight and label smoothing to the same loss.
+Both are set where the call is written.
+
+With both in use the weight also multiplies the smoothing mass, and the loss stops asking for the weighted
+decision (https://github.com/Andreas-Hum/lossaudit#the-finding).  By how much depends on the weights:
+`lossaudit check` measures it, and lossaudit.fixes has drop-in replacements for the PyTorch calls.
+A call that is meant as it stands is left out when one of its lines carries the comment  # lossaudit: ignore
+```
+
+The output is saved in `examples/output/scan.txt`. Python files, notebooks and directories can be named together
+(`lossaudit scan train.py notebooks/ src/`). From Python, `lossaudit.scan.scan_paths(paths)` returns the same
+findings. The status is 1 when a call is found, so the scan can stand in a build script, or run before each commit
+with [pre-commit](https://pre-commit.com), which hands it the changed files:
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: lossaudit-scan
+        name: lossaudit scan
+        entry: lossaudit scan
+        language: system  # the lossaudit that is installed in your environment
+        types_or: [python, jupyter]
+```
+
+The scan knows the calls that the [audit][audit] measured as changing the decision when a weight and smoothing are
+used together: `CrossEntropyLoss` and `cross_entropy` in PyTorch, `CategoricalFocalCrossentropy` and
+`BinaryFocalCrossentropy` in Keras with their function forms, `BinaryCrossEntropy` and `create_classification_loss`
+in timm, `DiceCELoss` in MONAI, `SoftBCEWithLogitsLoss` in segmentation_models_pytorch and pytorch_toolbelt, and
+`LabelSmoothLoss` in mmpretrain, also where it is written as a configuration dictionary.
+
+A call *sets* both when the smoothing is a number above zero and the weight is a value where the call is written.
+Otherwise it *is passed* both, and a note says what the file fixes, for example that the smoothing comes from an
+option whose default is 0.1. A call with one of the two switched off is not listed: `weight=None`,
+`label_smoothing=0.0`, or one number for Keras's `alpha`, which is not a class weight. The scan reads names, not
+values, so it cannot tell weights that are nearly equal from weights that differ a hundredfold; `lossaudit check`
+measures what a loss with given weights asks for.
+
 ## In your test suite
 
 A check is one function call, so it fits in a test. Assert that the loss you train with keeps the decision, and pass
@@ -357,6 +411,7 @@ gives the same numbers. This demonstration uses one seed.
 | `lossaudit.ask(loss, probs)` | returns what the loss asks for at given label probabilities |
 | `lossaudit.flip_ratio(make_loss, num_classes)` | smallest weight ratio at which a certain input is decided as the heavy class |
 | `lossaudit.fixes` | the drop-in functions above |
+| `lossaudit.scan.scan_paths(paths)` | lists the calls in Python files and notebooks that pass a class weight and label smoothing to the same loss, without running the code |
 
 A loss for `check` takes scores `[M, K]` and class indices `[M]` and returns one value per example. Loss objects
 with a `reduction` setting are checked with `reduction='none'`; a function that returns a mean is refused with a
@@ -376,7 +431,12 @@ the two answers, and its fields the numbers behind them (`changed`, `certain_fli
 its docstring).
 
 The `lossaudit` command runs `check` and `check-binary` from the terminal, as in the quickstart. Its status is 0
-when the loss keeps the decision, 1 when it does not, and 2 when the loss could not be checked. Without a command,
+when the loss keeps the decision, 1 when it does not, and 2 when the loss could not be checked. `lossaudit scan`
+ends with 0 when it finds no call with both, 1 when it finds one, and 2 when there was nothing it could read. A
+call that is meant as it stands is left out when one of its lines carries the comment `# lossaudit: ignore`.
+`scan_paths` returns the findings, the files it read and the files it could not parse; with `every=True`,
+`lossaudit.scan.scan_file` and `scan_source` also return the calls with one of the two, or with neither. Without a
+command,
 `lossaudit` (or `python -m lossaudit`) prints a short tour, computed on the spot (saved in
 `examples/output/tour.txt`). The type hints are checked with mypy and shipped with the package (`py.typed`).
 `examples/`, `audit/`, `studies/` and `docs/` are not part of the installed package.
@@ -404,6 +464,11 @@ when the loss keeps the decision, 1 when it does not, and 2 when the loss could 
   rows, as cross-entropy on soft targets is, the answer also holds for training on mixed targets (mixup, cutmix),
   with the expected target in the place of the label probabilities. For other losses it does not.
 * The audit checks each call at one setting of its options, in the library versions listed on its page.
+* The scan finds the library calls in its table by the names of their arguments, and resolves a call through the
+  imports of its file. It does not find a loss that a project writes itself, a copy of a library's loss inside a
+  project, targets that are smoothed by hand before a weighted loss, options that are set in a configuration file
+  or on a command line, or a loss that reaches its call through a variable or a registry. It reads no values, so
+  it says nothing about the size of the effect.
 * The cost grows with the number of classes. On one CPU core a check of PyTorch's weighted, smoothed cross-entropy
   took about 2 seconds at 10 classes, 18 seconds at 100 and 114 seconds at 1000 (`examples/many_classes.py`, output
   in `examples/output/many_classes.txt`; torch 2.15.0). Above 20 classes the check uses a first-order method from
@@ -420,7 +485,7 @@ Studying a loss through its minimiser is classical: proper scoring rules, classi
 Jordan and McAuliffe, 2006; Tewari and Bartlett, 2007) and cost-sensitive decision thresholds (Elkan, 2001). Label
 smoothing is from Szegedy et al. (2016), and logit adjustment for long-tailed data from Menon et al. (2021). This
 package adds a check that runs on your own loss, the observation that one pattern recurs in seven libraries, an
-audit of 116 loss calls, and the fix as drop-in functions.
+audit of 116 loss calls, the fix as drop-in functions, and a scan that finds the pattern in source code.
 
 ## Development
 
@@ -432,9 +497,11 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
-The 55 tests take about a minute and a half on one core. [CONTRIBUTING.md][contributing] has the conventions,
-among them the two rules that keep the numbers honest: a number in this file comes from a saved output, and the
-registered files of a study are never edited. [CHANGELOG.md][changelog] lists what changed in each version.
+The 80 tests take about two minutes on one core. Ten of them compare the table of the scan with the signatures of
+a library other than PyTorch, and are skipped where that library is not installed. [CONTRIBUTING.md][contributing]
+has the conventions, among them the two rules that keep the numbers honest: a number in this file comes from a
+saved output, and the registered files of a study are never edited. [CHANGELOG.md][changelog] lists what changed in
+each version.
 
 ## Citing
 

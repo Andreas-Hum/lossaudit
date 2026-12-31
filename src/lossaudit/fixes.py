@@ -65,7 +65,7 @@ def cross_entropy(
     if reduction not in ("none", "sum", "mean"):
         raise ValueError("reduction must be 'none', 'sum' or 'mean'")
     if weight is None or label_smoothing == 0.0:
-        return F.cross_entropy(
+        return F.cross_entropy(  # lossaudit: ignore (here the weight is None or the smoothing is zero)
             input,
             target,
             weight=weight,

@@ -33,6 +33,8 @@ To run ruff on every commit, install the hooks once with `pip install pre-commit
 - Keep a pull request to one change, and describe what it changes and why.
 - Add or update tests. A new check or fix is tested against a closed form or a value worked out by hand (see
   `tests/test_lossaudit.py`), not against the checker's own output.
+- A call enters the table of `lossaudit.scan` together with its row in the audit: the scan reports a call because
+  `audit/audit.py` measured that it changes the decision, and a test compares the two.
 - Run `ruff check .`, `ruff format --check .`, `mypy` and `pytest` before pushing. CI runs the linter and the type
   checker, the tests on the oldest and the newest supported versions of Python and PyTorch, and a build of the
   package that is then installed from its wheel and run.

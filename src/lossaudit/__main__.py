@@ -3,10 +3,13 @@
     lossaudit                                   a short tour, computed on the spot
     lossaudit check LOSS --classes K            what `lossaudit.check` reports for a loss
     lossaudit check-binary LOSS                 what `lossaudit.check_binary` reports for a one-logit loss
+    lossaudit scan PATH ...                     the calls in source files that pass a class weight and label
+                                                smoothing to the same loss (`lossaudit.scan`)
 
 LOSS is `package.module:name`, or a Python expression in which `torch`, `nn`, `F` and `lossaudit` are imported.
-The command ends with status 0 when the loss keeps the decision, with status 1 when it does not, and with status 2
-when the loss could not be checked.
+A check ends with status 0 when the loss keeps the decision, with status 1 when it does not, and with status 2
+when the loss could not be checked.  A scan ends with status 0 when it finds no such call, with status 1 when it
+finds one, and with status 2 when there was nothing it could read.
 """
 
 from __future__ import annotations
@@ -22,17 +25,25 @@ import torch
 import torch.nn.functional as F
 
 from . import __version__, check, check_binary, fixes, flip_ratio
+from .scan import scan_paths
 
 _EXAMPLES = """examples:
   lossaudit check "nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)" --classes 3 --weights 1 1 30
   lossaudit check myproject.losses:criterion --classes 10
   lossaudit check-binary "nn.BCEWithLogitsLoss(pos_weight=pos_weight)" --pos-weight 20
+  lossaudit scan train.py src/
 
 LOSS is package.module:name (the current directory is searched first), or a Python expression.  In an expression
 torch, nn (torch.nn), F (torch.nn.functional) and lossaudit are imported, w holds the --weights and pos_weight the
 --pos-weight, both in double precision.  The status is 0 when the loss keeps the decision, 1 when it does not,
 and 2 when the loss could not be checked.
+
+scan reads Python files and notebooks without running them and lists the calls that pass a class weight and label
+smoothing to the same loss.  Its status is 0 when there is none, 1 when there is one, and 2 when nothing could be
+read.  A call that is meant as it stands is left out when one of its lines carries the comment  # lossaudit: ignore
 """
+
+_FINDING = "https://github.com/Andreas-Hum/lossaudit#the-finding"
 
 
 def tour() -> None:
@@ -96,6 +107,47 @@ def _loss(spec: str, modules: Sequence[str], names: dict[str, Any]) -> Any:
     return eval(spec, names)
 
 
+def scan(paths: Sequence[str]) -> int:
+    """List the calls in files and directories that pass a class weight and label smoothing to the same loss."""
+    try:
+        result = scan_paths(paths)
+    except FileNotFoundError as err:
+        print(f"lossaudit: {err}", file=sys.stderr)
+        return 2
+    if result.unreadable:
+        names = ", ".join(result.unreadable[:5]) + (", ..." if len(result.unreadable) > 5 else "")
+        print(f"lossaudit: {_count(len(result.unreadable), 'file')} could not be parsed: {names}", file=sys.stderr)
+    if not result.files:
+        print("lossaudit: no Python file or notebook could be read", file=sys.stderr)
+        return 2
+    for finding in result.findings:
+        print(finding)
+    read = _count(len(result.files), "file")
+    if not result.findings:
+        print(f"No call passes a class weight and label smoothing to the same loss ({read} read).")
+        return 0
+    calls = len(result.findings)
+    files = len({finding.path for finding in result.findings})
+    both = sum(finding.sets_both for finding in result.findings)
+    verb = "passes" if calls == 1 else "pass"
+    print(f"\n{_count(calls, 'call')} in {files} of {read} {verb} a class weight and label smoothing to the same loss.")
+    if both == calls:
+        print("Both are set where the call is written." if calls == 1 else "In all of them both are set as written.")
+    else:
+        print(f"Both are set where the call is written in {both} of {calls}; the rest depends on values left open.")
+    print(
+        "\nWith both in use the weight also multiplies the smoothing mass, and the loss stops asking for the weighted\n"
+        f"decision ({_FINDING}).  By how much depends on the weights:\n"
+        "`lossaudit check` measures it, and lossaudit.fixes has drop-in replacements for the PyTorch calls.\n"
+        "A call that is meant as it stands is left out when one of its lines carries the comment  # lossaudit: ignore"
+    )
+    return 1
+
+
+def _count(number: int, noun: str) -> str:
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lossaudit",
@@ -104,7 +156,7 @@ def _parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=f"lossaudit {__version__}")
-    commands = parser.add_subparsers(dest="command", metavar="{check,check-binary}")
+    commands = parser.add_subparsers(dest="command", metavar="{check,check-binary,scan}")
     shared = argparse.ArgumentParser(add_help=False)
     shared.add_argument("loss", metavar="LOSS", help="package.module:name, or a Python expression")
     shared.add_argument(
@@ -135,6 +187,10 @@ def _parser() -> argparse.ArgumentParser:
         help="the weight on positives the decision is meant to carry (pos_weight in the expression)",
     )
     binary.add_argument("--intended", type=float, metavar="T", help="the intended threshold itself")
+    scanned = commands.add_parser(
+        "scan", help="find the calls in source files that pass a class weight and label smoothing together"
+    )
+    scanned.add_argument("paths", nargs="+", metavar="PATH", help="a Python file, a notebook or a directory")
     return parser
 
 
@@ -144,6 +200,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command is None:
         tour()
         return 0
+    if args.command == "scan":
+        return scan(args.paths)
     several = args.command == "check"
     if several and args.weights is not None and len(args.weights) != args.classes:
         parser.error("--weights takes one weight per class")

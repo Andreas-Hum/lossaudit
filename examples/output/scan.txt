@@ -1,0 +1,10 @@
+examples/quickstart.py:10: torch.nn.CrossEntropyLoss sets weight and label_smoothing together
+    library = torch.nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)
+
+1 call in 1 of 1 file passes a class weight and label smoothing to the same loss.
+Both are set where the call is written.
+
+With both in use the weight also multiplies the smoothing mass, and the loss stops asking for the weighted
+decision (https://github.com/Andreas-Hum/lossaudit#the-finding).  By how much depends on the weights:
+`lossaudit check` measures it, and lossaudit.fixes has drop-in replacements for the PyTorch calls.
+A call that is meant as it stands is left out when one of its lines carries the comment  # lossaudit: ignore
