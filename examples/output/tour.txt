@@ -1,4 +1,4 @@
-lossaudit 0.1.0, torch 2.15.0+cpu
+lossaudit 0.2.0, torch 2.15.0+cpu
 
 Three classes. The last one is rare and carries weight 30: w = [1, 1, 30], smoothing 0.1.
   cross_entropy                                                 keeps the decision

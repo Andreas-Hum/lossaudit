@@ -288,9 +288,8 @@ return what PyTorch returns.
 ## Find it in your code
 
 `lossaudit scan` reads source code and lists the calls that pass a class weight and label smoothing to the same
-loss. It parses the files and runs nothing, so it works on a project whose dependencies are not installed. The scan
-is newer than version 0.1.0: until the next release it comes with the current state of the repository
-(`pip install git+https://github.com/Andreas-Hum/lossaudit`). On one of this repository's examples:
+loss. It parses the files and runs nothing, so it works on a project whose dependencies are not installed. It is
+part of the package since version 0.2.0. On one of this repository's examples:
 
 ```sh
 lossaudit scan examples/quickstart.py
@@ -535,7 +534,7 @@ If you use lossaudit or its findings, please cite it. GitHub's "Cite this reposi
   author  = {Hummelmose, Andreas Svanberg},
   title   = {lossaudit: what does your loss function ask for?},
   year    = {2026},
-  version = {0.1.0},
+  version = {0.2.0},
   url     = {https://github.com/Andreas-Hum/lossaudit}
 }
 ```

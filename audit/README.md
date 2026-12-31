@@ -8,7 +8,7 @@ The page is written by [`audit.py`](audit.py), which gives every call to `lossau
 `lossaudit.flip_ratio`, or to `lossaudit.check_binary`.  Nothing on it is typed by hand: to change it, change
 the script and run it again.
 
-Versions: lossaudit 0.1.0, torch 2.15.0+cpu, torchvision 0.29.2+cpu, keras 3.16.0, timm 1.0.32, monai 1.6.2, segmentation-models-pytorch 0.6.0, pytorch-toolbelt 0.8.0, mmpretrain 1.2.0.  The run took under 4 minutes on one CPU core.
+Versions: lossaudit 0.2.0, torch 2.15.0+cpu, torchvision 0.29.2+cpu, keras 3.16.0, timm 1.0.32, monai 1.6.2, segmentation-models-pytorch 0.6.0, pytorch-toolbelt 0.8.0, mmpretrain 1.2.0.  The run took under 6 minutes on one CPU core.
 
 ## Summary
 

@@ -12,8 +12,8 @@ authors:
 repository-code: "https://github.com/Andreas-Hum/lossaudit"
 url: "https://github.com/Andreas-Hum/lossaudit"
 license: MIT
-version: 0.1.0
-date-released: "2026-12-30"
+version: 0.2.0
+date-released: "2026-12-31"
 keywords:
   - loss functions
   - label smoothing

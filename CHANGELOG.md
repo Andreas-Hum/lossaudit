@@ -1,39 +1,33 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-31)
 
 - `lossaudit scan PATH ...` and the module `lossaudit.scan`: a scan of Python files and notebooks for calls that
   pass a class weight and label smoothing to the same loss. It knows the twelve calls from seven libraries that
   the audit measured as changing the decision, reads the files without importing or running anything, and says of
   each call whether both are set where it is written or depend on values that the file leaves open. The command
   ends with status 1 when it finds such a call. A call is left out with the comment `# lossaudit: ignore`.
+- What the scan reads besides the call itself: the default of `.get('name', 0.1)` or `getattr(x, 'name', 0.1)`,
+  in the call or through the name it is assigned to, through `float(...)` and through `... or 0.0`; the entries of
+  a dictionary, of `SimpleNamespace(...)` and of `argparse.Namespace(...)` as options with their defaults; a weight
+  written as `w if ... else None`, in the call or behind a name, as left open; `self.register_buffer("weight", w)`
+  as the attribute `self.weight` that it makes; a notebook cell that begins with `%%writefile NAME.py` or
+  `%%file NAME.py`; and a script that still has the lines of a notebook for the shell or for IPython
+  (`!pip install ...`, `%matplotlib inline`). It does not follow a parameter of a function to the places where the
+  function is called.
 - The one call in `lossaudit.fixes` that hands a weight and a smoothing to PyTorch, taken only when one of the two
   is off, carries that comment.
 - A survey of public code with the scan: `survey/survey.py` asks GitHub's code search for files that call the
   losses of the scan, reads each file with the scan and writes `survey/README.md`, with a check of 180 calls that
   were read one by one in their files. The README gives its main counts, and two tests tie the README and the
-  page to `survey/results.json`. A note on the page says what was corrected in the scan after the survey; its
-  counts are those of the scan as it was run.
-- The scan reads a weight that is assigned as `w if ... else None` and passed by its name as left open, as it
-  already did where the conditional stands in the call itself. It had read such a weight as set, which the check
-  of the survey found.
-- The scan reads a notebook cell that begins with `%%writefile NAME.py` (or `%%file NAME.py`) as Python. It had
-  passed such a cell over as a cell in another language.
-- The scan reads a script that still has the lines of a notebook for the shell or for IPython (`!pip install ...`,
-  `%matplotlib inline`), as a notebook that was saved as a script has. It had refused such a file as one that
-  cannot be parsed.
-- The scan reads `self.register_buffer("weight", w)` as what it makes, the attribute `self.weight`. A weight that a
-  module keeps in this way and whose parameter is None by default is now reported as left open; it had been read
-  as set.
-- The scan reads the default of `.get('name', 0.1)` or `getattr(x, 'name', 0.1)` also through the name that it
-  is assigned to, through `float(...)` and through `... or 0.0`, and says it in the note of the call. It had read
-  the default only where the `.get` stands in the call itself.
-- The scan reads the entries of `SimpleNamespace(...)` and of `argparse.Namespace(...)` as options with their
-  defaults, as it reads the entries of a dictionary.
+  page to `survey/results.json`. The scan was corrected afterwards for what that reading found. The counts of the
+  page are those of the scan as it was run, and a note on the page says what was corrected.
 - 90 tests, 33 of them for the scan.
 - A label on the audit page is corrected: the row of timm's `BinaryCrossEntropy` with a `pos_weight` per class and
   no smoothing now reads `BinaryCrossEntropy(smoothing=0, pos_weight=w)`. The call was measured with `smoothing=0`,
   while the default of that loss is 0.1, so the old label named another call. No number changed.
+- The audit page and the saved tour were written again with this version. Apart from the version and the time of
+  the run, they are as before.
 
 ## 0.1.0 (2026-12-30)
 
