@@ -238,6 +238,14 @@ def _written(node: ast.expr) -> _Given:
     return _given(node, fixed=True)
 
 
+def _holds_options(func: ast.expr) -> bool:
+    """Whether a call builds an object whose entries are options: `dict(...)`, or a namespace from `types` or
+    `argparse`."""
+    if isinstance(func, ast.Name):
+        return func.id in ("dict", "SimpleNamespace", "Namespace")
+    return isinstance(func, ast.Attribute) and func.attr in ("SimpleNamespace", "Namespace")
+
+
 def _option(call: ast.Call) -> tuple[str, _Given] | None:
     """The name and the default of an option that `add_argument` defines."""
     flags = [a.value for a in call.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
@@ -386,7 +394,7 @@ class _File:
                     option = _option(node)
                     if option is not None:
                         self.loose.setdefault(option[0], []).append(option[1])
-                elif isinstance(node.func, ast.Name) and node.func.id == "dict":
+                elif _holds_options(node.func):  # dict(smoothing=0.1), SimpleNamespace(smoothing=0.1)
                     for keyword in node.keywords:
                         if keyword.arg:
                             self.loose.setdefault(keyword.arg, []).append(_given(keyword.value))

@@ -188,6 +188,28 @@ def test_a_default_behind_a_name_or_a_conversion():
     assert findings[5].remark == "weights is None by default in this file"
 
 
+def test_options_that_are_kept_in_a_namespace():
+    source = """\
+        import argparse
+        from types import SimpleNamespace
+
+        import torch.nn as nn
+
+        CFG = SimpleNamespace(label_smooth=0.05, epochs=30)
+        args = argparse.Namespace(smoothing=0.0)
+
+        a = nn.CrossEntropyLoss(weight=w, label_smoothing=CFG.label_smooth)
+        b = nn.CrossEntropyLoss(weight=w, label_smoothing=args.smoothing)
+    """
+    findings = read(source)
+    # an entry of a namespace is a default, like an entry of a dictionary: it can be given another value elsewhere
+    assert [(f.line, f.smoothing_state, f.smoothing_default) for f in findings] == [
+        (9, "open", 0.05),
+        (10, "open", 0.0),
+    ]
+    assert findings[0].remark == "CFG.label_smooth is 0.05 by default in this file"
+
+
 def test_a_value_is_looked_up_where_the_call_stands():
     source = """\
         import torch.nn as nn
