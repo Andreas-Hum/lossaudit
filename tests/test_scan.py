@@ -6,6 +6,7 @@ import inspect
 import json
 import re
 import textwrap
+import warnings
 from pathlib import Path
 
 import pytest
@@ -304,6 +305,15 @@ def test_a_notebook():
         scan_source("not a notebook", "broken.ipynb", notebook=True)
     with pytest.raises(SyntaxError):
         scan_source("def broken(:\n", "broken.py")
+
+
+def test_the_warnings_of_a_scanned_file_are_not_passed_on():
+    # Python warns about "\s" in a string that is not raw.  That is a matter of the file, not of the scan
+    source = 'import re\nimport torch.nn as nn\nspaces = re.compile("\\s+")\n' + BOTH
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert [finding.line for finding in scan_source(source)] == [5]
+    assert caught == []
 
 
 BOTH = "import torch.nn as nn\nloss = nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)\n"

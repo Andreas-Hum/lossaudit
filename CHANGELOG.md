@@ -9,7 +9,7 @@
   ends with status 1 when it finds such a call. A call is left out with the comment `# lossaudit: ignore`.
 - The one call in `lossaudit.fixes` that hands a weight and a smoothing to PyTorch, taken only when one of the two
   is off, carries that comment.
-- 80 tests, 25 of them for the scan.
+- 81 tests, 26 of them for the scan.
 - A label on the audit page is corrected: the row of timm's `BinaryCrossEntropy` with a `pos_weight` per class and
   no smoothing now reads `BinaryCrossEntropy(smoothing=0, pos_weight=w)`. The call was measured with `smoothing=0`,
   while the default of that loss is 0.1, so the old label named another call. No number changed.

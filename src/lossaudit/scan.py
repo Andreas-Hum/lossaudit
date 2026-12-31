@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import ast
 import json
+import warnings
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -574,7 +575,9 @@ def _find(unit: _Unit, file: _File, path: str) -> Iterator[Finding]:
 
 def _parse(text: str | bytes) -> ast.AST | None:
     try:
-        return ast.parse(text)
+        with warnings.catch_warnings():  # what Python warns about in the file is not a matter of the scan
+            warnings.simplefilter("ignore")
+            return ast.parse(text)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return None
 
