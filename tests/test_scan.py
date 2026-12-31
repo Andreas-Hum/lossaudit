@@ -347,6 +347,25 @@ def test_a_notebook():
         scan_source("def broken(:\n", "broken.py")
 
 
+def test_a_notebook_cell_that_writes_a_python_file():
+    lines = "import torch.nn as nn\nloss = nn.CrossEntropyLoss(weight=w, label_smoothing=0.1)\n"
+    text = notebook(
+        ("code", "%%writefile train.py\n" + lines),
+        ("code", "%%writefile -a 'src/my losses.py'\n" + lines),
+        ("code", "%%file model.py\n" + lines),
+        ("code", "%%writefile notes.txt\n" + lines),
+        ("code", "%%writefile\n" + lines),
+    )
+    findings = scan_source(text, "train.ipynb", notebook=True)
+    # the first three cells write a file whose name ends in .py, so they hold Python, and a call keeps its line in
+    # the cell; what is written to another file, or to no file, is passed over
+    assert [(finding.cell, finding.line, finding.sets_both) for finding in findings] == [
+        (1, 3, True),
+        (2, 3, True),
+        (3, 3, True),
+    ]
+
+
 def test_the_warnings_of_a_scanned_file_are_not_passed_on():
     # Python warns about "\s" in a string that is not raw.  That is a matter of the file, not of the scan
     source = 'import re\nimport torch.nn as nn\nspaces = re.compile("\\s+")\n' + BOTH

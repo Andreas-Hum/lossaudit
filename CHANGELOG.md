@@ -16,7 +16,9 @@
 - The scan reads a weight that is assigned as `w if ... else None` and passed by its name as left open, as it
   already did where the conditional stands in the call itself. It had read such a weight as set, which the check
   of the survey found.
-- 84 tests, 27 of them for the scan.
+- The scan reads a notebook cell that begins with `%%writefile NAME.py` (or `%%file NAME.py`) as Python. It had
+  passed such a cell over as a cell in another language.
+- 85 tests, 28 of them for the scan.
 - A label on the audit page is corrected: the row of timm's `BinaryCrossEntropy` with a `pos_weight` per class and
   no smoothing now reads `BinaryCrossEntropy(smoothing=0, pos_weight=w)`. The call was measured with `smoothing=0`,
   while the default of that loss is 0.1, so the old label named another call. No number changed.

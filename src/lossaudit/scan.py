@@ -590,6 +590,16 @@ def _parse(text: str | bytes) -> ast.AST | None:
         return None
 
 
+def _python_cell(magic: str) -> bool:
+    """Whether a cell that begins with this cell magic holds Python: the magic runs the cell as Python, or writes
+    it to a file whose name ends in .py."""
+    name, _, rest = magic[2:].partition(" ")
+    if name in _CELL_MAGICS_OVER_PYTHON:
+        return True
+    words = rest.split()
+    return name in ("writefile", "file") and bool(words) and words[-1].strip("'\"").endswith(".py")
+
+
 def _cells(notebook: object) -> Iterator[str]:
     """The source of every code cell of a notebook, with the lines that are not Python replaced by `pass`."""
     if not isinstance(notebook, dict):
@@ -605,7 +615,7 @@ def _cells(notebook: object) -> Iterator[str]:
         text = "".join(str(part) for part in source) if isinstance(source, list) else str(source)
         lines = text.split("\n")
         first = next((line.strip() for line in lines if line.strip()), "")
-        if first.startswith("%%") and first[2:].split(" ")[0] not in _CELL_MAGICS_OVER_PYTHON:
+        if first.startswith("%%") and not _python_cell(first):
             yield ""  # a cell in another language keeps its number
             continue
         for i, line in enumerate(lines):
