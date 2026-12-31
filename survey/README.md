@@ -95,6 +95,10 @@ to leave the call out: because one of the two is switched off, or because the te
   in a copy of a library's own source, and it does not follow a parameter of a function to the places where the
   function is called. The counts of this page are those of the scan as it was run, with the hash given at the top, and
   were not computed again.
+- For timm's `BinaryCrossEntropy` the smoothing changes targets that are given as class indices, and targets that are
+  given per class only when `smooth_dense=True` is passed. The scan reads neither the kind of target nor that option,
+  so the timm rows count calls that pass a `pos_weight` and a smoothing, not only the calls in which the smoothing is
+  in effect.
 
 ## Limits
 
